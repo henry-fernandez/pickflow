@@ -36,7 +36,7 @@ Es un proyecto de portafolio de un estudiante. Además de funcionar, **el autor 
 
 Estructura: `apps/api` (API), `apps/web` (frontend) y `packages/shared` (tipos y reglas del negocio usados por ambos). PostgreSQL corre en Docker (`docker-compose.yml`) y las credenciales están en `.env`, que nunca se sube a Git.
 
-Comandos de verificación, desde la raíz: `pnpm typecheck`, `pnpm test` y `pnpm format:check`.
+Comandos de verificación, desde la raíz: `pnpm typecheck`, `pnpm test`, `pnpm lint` y `pnpm format:check`. Los mismos se ejecutan en GitHub Actions en cada push y pull request.
 
 Las librerías concretas (acceso a datos, validación, componentes de interfaz) se deciden al empezar cada etapa y se registran en el README. No agregar dependencias sin explicar por qué hacen falta.
 

@@ -23,7 +23,7 @@ PickFlow nace de esas observaciones.
 
 ## Stack
 
-TypeScript · React · Node.js (Express) · PostgreSQL · Socket.IO · Vitest
+TypeScript · React · Node.js (Express) · PostgreSQL · Socket.IO · Vitest · Oxlint
 
 ## Desarrollo local
 
@@ -43,6 +43,7 @@ Antes del primer `pnpm db:up`, cambia la contraseña en `.env` (en `POSTGRES_PAS
 | `pnpm dev`                    | Inicia la API y el frontend con recarga automática |
 | `pnpm test`                   | Ejecuta las pruebas de todos los paquetes          |
 | `pnpm typecheck`              | Revisa los tipos de TypeScript                     |
+| `pnpm lint`                   | Busca errores probables en el código con Oxlint    |
 | `pnpm format`                 | Da formato al código con Prettier                  |
 | `pnpm db:up` / `pnpm db:down` | Inicia o detiene la base de datos                  |
 

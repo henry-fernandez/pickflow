@@ -1,0 +1,29 @@
+# Integración continua: en cada push y pull request revisa tipos, pruebas, linter y formato.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # Instala la versión de pnpm indicada en "packageManager" de package.json.
+      - uses: pnpm/action-setup@v4
+
+      # Node 24 es la versión mínima que pide "engines" en package.json.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # --frozen-lockfile falla si pnpm-lock.yaml no coincide con los package.json.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm lint
+      - run: pnpm format:check

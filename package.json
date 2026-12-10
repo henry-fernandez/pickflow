@@ -10,12 +10,14 @@
     "dev": "pnpm --recursive --parallel dev",
     "test": "pnpm --recursive test",
     "typecheck": "pnpm --recursive typecheck",
+    "lint": "oxlint --deny-warnings",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down"
   },
   "devDependencies": {
+    "oxlint": "1.97.0",
     "prettier": "3.10.2",
     "typescript": "7.0.2"
   }
