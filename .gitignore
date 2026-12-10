@@ -1,0 +1,24 @@
+# Dependencias
+node_modules/
+
+# Compilación
+dist/
+build/
+coverage/
+
+# Variables de entorno: contienen contraseñas y claves
+.env
+.env.*
+!.env.example
+
+# Registros
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editores y sistema operativo
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
