@@ -25,6 +25,38 @@ PickFlow nace de esas observaciones.
 
 TypeScript · React · Node.js (Express) · PostgreSQL · Socket.IO · Vitest
 
+## Desarrollo local
+
+Requisitos: Node.js 24 o superior, pnpm y Docker.
+
+```
+pnpm install
+copy .env.example .env      # en Linux o macOS: cp .env.example .env
+pnpm db:up                  # levanta PostgreSQL en Docker
+pnpm dev                    # API en http://localhost:3000 y web en http://localhost:5173
+```
+
+Antes del primer `pnpm db:up`, cambia la contraseña en `.env` (en `POSTGRES_PASSWORD` y en `DATABASE_URL`).
+
+| Comando                       | Qué hace                                           |
+| ----------------------------- | -------------------------------------------------- |
+| `pnpm dev`                    | Inicia la API y el frontend con recarga automática |
+| `pnpm test`                   | Ejecuta las pruebas de todos los paquetes          |
+| `pnpm typecheck`              | Revisa los tipos de TypeScript                     |
+| `pnpm format`                 | Da formato al código con Prettier                  |
+| `pnpm db:up` / `pnpm db:down` | Inicia o detiene la base de datos                  |
+
+### Estructura
+
+```
+apps/
+├── api/        API en Node.js con Express
+└── web/        Frontend en React con Vite
+packages/
+└── shared/     Tipos y reglas del negocio compartidos
+docs/           Requisitos del proyecto
+```
+
 ## Etapas
 
 1. Pedido del picker: cuentas, asignación, lista por secciones y progreso persistente.

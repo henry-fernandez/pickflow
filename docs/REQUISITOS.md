@@ -24,13 +24,13 @@ PickFlow lleva todo ese proceso a una sola aplicación web:
 
 ## 3. Roles
 
-| Rol | Dispositivo | Responsabilidad |
-| --- | --- | --- |
-| **Picker** | Celular | Arma los pedidos que le asignan, reporta faltantes, llama al cliente y registra su decisión. |
-| **Asignador** | Computadora | Asigna pedidos a pickers, sigue su estado y su ventana horaria y revisa los comentarios. |
-| **Almacenero** | Celular | Busca en el almacén los productos reportados como faltantes y responde si los encontró. |
-| **Experto** | Computadora | Evalúa cada faltante con los datos del producto y decide: seguir buscando, pedir apoyo a un área, autorizar la llamada al cliente, autorizar omitir o seguir esperando. |
-| **Área de apoyo** (por ejemplo, abarrotes) | Celular | Recibe pedidos de apoyo para buscar un producto y reportes de stock ficticio. |
+| Rol                                        | Dispositivo | Responsabilidad                                                                                                                                                         |
+| ------------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Picker**                                 | Celular     | Arma los pedidos que le asignan, reporta faltantes, llama al cliente y registra su decisión.                                                                            |
+| **Asignador**                              | Computadora | Asigna pedidos a pickers, sigue su estado y su ventana horaria y revisa los comentarios.                                                                                |
+| **Almacenero**                             | Celular     | Busca en el almacén los productos reportados como faltantes y responde si los encontró.                                                                                 |
+| **Experto**                                | Computadora | Evalúa cada faltante con los datos del producto y decide: seguir buscando, pedir apoyo a un área, autorizar la llamada al cliente, autorizar omitir o seguir esperando. |
+| **Área de apoyo** (por ejemplo, abarrotes) | Celular     | Recibe pedidos de apoyo para buscar un producto y reportes de stock ficticio.                                                                                           |
 
 Cada usuario entra con su propia cuenta y solo ve las acciones de su rol.
 
@@ -87,11 +87,11 @@ Si el almacenero no lo encuentra, el caso pasa al experto. Su pantalla muestra:
 
 La app sugiere un diagnóstico con reglas simples:
 
-| Señal en los datos | Diagnóstico sugerido | Acción sugerida |
-| --- | --- | --- |
-| Hay stock, pero el producto no se vende desde hace semanas | Posible stock ficticio | Reportar al área y autorizar la llamada al cliente |
-| Hubo un ingreso de mercadería hoy o hace pocos días | Posible mercadería aún en paleta, sin descargar | Seguir buscando y pedir apoyo al área |
-| Sin ingresos recientes y con ventas normales | Faltante real probable | Autorizar la llamada al cliente |
+| Señal en los datos                                         | Diagnóstico sugerido                            | Acción sugerida                                    |
+| ---------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
+| Hay stock, pero el producto no se vende desde hace semanas | Posible stock ficticio                          | Reportar al área y autorizar la llamada al cliente |
+| Hubo un ingreso de mercadería hoy o hace pocos días        | Posible mercadería aún en paleta, sin descargar | Seguir buscando y pedir apoyo al área              |
+| Sin ingresos recientes y con ventas normales               | Faltante real probable                          | Autorizar la llamada al cliente                    |
 
 La decisión siempre es del experto. Sus opciones son:
 
@@ -104,13 +104,13 @@ La decisión siempre es del experto. Sus opciones son:
 
 Con la autorización, el picker llama al cliente y le informa el faltante (por ejemplo, «solo había 3 de las 5 unidades»). Registra la respuesta en la app:
 
-| Respuesta del cliente | Resultado |
-| --- | --- |
-| Acepta lo disponible | Se entrega la cantidad encontrada |
-| Omitir el producto | El producto se quita del pedido |
-| Sustituir | El cliente elige el reemplazo, que puede ser cualquier producto de la tienda |
-| Agregar otro producto | Se suma al pedido |
-| Cancelar todo el pedido | El pedido se cancela |
+| Respuesta del cliente   | Resultado                                                                    |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| Acepta lo disponible    | Se entrega la cantidad encontrada                                            |
+| Omitir el producto      | El producto se quita del pedido                                              |
+| Sustituir               | El cliente elige el reemplazo, que puede ser cualquier producto de la tienda |
+| Agregar otro producto   | Se suma al pedido                                                            |
+| Cancelar todo el pedido | El pedido se cancela                                                         |
 
 **Sustituir o agregar productos sin código de barras.** Cuando el producto nuevo no estaba en el pedido y no tiene código de barras (por ejemplo, pan en bolsa), el picker no tiene su código a mano. La app ofrece un **buscador del catálogo por nombre** que muestra el código del producto.
 
@@ -141,11 +141,11 @@ Un pedido lo arma normalmente una sola persona. Si es urgente o muy grande, el a
 
 Cada etapa termina con la app desplegada y funcionando.
 
-| Etapa | Contenido |
-| --- | --- |
+| Etapa                    | Contenido                                                                                                                                                                                                                        |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1. Pedido del picker** | Cuentas y roles, catálogo ficticio, asignación de pedidos con orden por ventana, lista por secciones y en orden de recorrido, marcado manual con progreso persistente, cierre del pedido, cuenta regresiva hasta la hora límite. |
-| **2. Faltantes** | Flujo completo de la sección 7 con los cinco roles, notificaciones en tiempo real, panel del experto con diagnóstico sugerido, historial y comentario automático. |
-| **3. Mejoras** | Escaneo de códigos de barras con la cámara, buscador del catálogo para sustituciones, pedidos con apoyo (sección 8), métricas de tiempo por pedido. |
+| **2. Faltantes**         | Flujo completo de la sección 7 con los cinco roles, notificaciones en tiempo real, panel del experto con diagnóstico sugerido, historial y comentario automático.                                                                |
+| **3. Mejoras**           | Escaneo de códigos de barras con la cámara, buscador del catálogo para sustituciones, pedidos con apoyo (sección 8), métricas de tiempo por pedido.                                                                              |
 
 ## 11. Fuera de alcance
 

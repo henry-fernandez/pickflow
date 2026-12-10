@@ -24,17 +24,21 @@ Es un proyecto de portafolio de un estudiante. Además de funcionar, **el autor 
 
 ## 4. Stack
 
-| Parte | Tecnología |
-| --- | --- |
-| Lenguaje | TypeScript en todo el proyecto |
-| Frontend | React con Vite |
-| Backend | Node.js con Express |
-| Base de datos | PostgreSQL |
-| Tiempo real | Socket.IO |
-| Pruebas | Vitest |
+| Parte              | Tecnología                                                                                            |
+| ------------------ | ----------------------------------------------------------------------------------------------------- |
+| Lenguaje           | TypeScript en todo el proyecto                                                                        |
+| Frontend           | React con Vite                                                                                        |
+| Backend            | Node.js con Express                                                                                   |
+| Base de datos      | PostgreSQL                                                                                            |
+| Tiempo real        | Socket.IO                                                                                             |
+| Pruebas            | Vitest                                                                                                |
 | Gestor de paquetes | pnpm, con un monorepo de dos aplicaciones (`apps/web` y `apps/api`) y un paquete de tipos compartidos |
 
-Las librerías concretas (acceso a datos, validación, componentes de interfaz) se deciden al empezar cada etapa y se registran en el README.
+Estructura: `apps/api` (API), `apps/web` (frontend) y `packages/shared` (tipos y reglas del negocio usados por ambos). PostgreSQL corre en Docker (`docker-compose.yml`) y las credenciales están en `.env`, que nunca se sube a Git.
+
+Comandos de verificación, desde la raíz: `pnpm typecheck`, `pnpm test` y `pnpm format:check`.
+
+Las librerías concretas (acceso a datos, validación, componentes de interfaz) se deciden al empezar cada etapa y se registran en el README. No agregar dependencias sin explicar por qué hacen falta.
 
 ## 5. Flujo de trabajo
 
@@ -62,10 +66,10 @@ El código debe poder leerlo y entenderlo cualquier persona que abra el reposito
 
 ### Idioma
 
-| Elemento | Idioma |
-| --- | --- |
-| Nombres de variables, funciones, tipos, archivos y tablas | Inglés |
-| Comentarios en el código | Español |
+| Elemento                                                  | Idioma  |
+| --------------------------------------------------------- | ------- |
+| Nombres de variables, funciones, tipos, archivos y tablas | Inglés  |
+| Comentarios en el código                                  | Español |
 | Textos de la interfaz, documentación y mensajes de commit | Español |
 
 Los términos del negocio se traducen siempre igual en el código: pedido = `order`, faltante = `shortage`, ventana horaria = `time window`, hora límite de cierre = `closing deadline`, asignador = `dispatcher`, almacenero = `warehouse clerk`, experto = `expert`, área de apoyo = `support area`. Si aparece un término nuevo, se agrega a esta lista.
