@@ -38,8 +38,9 @@ Cada usuario entra con su propia cuenta y solo ve las acciones de su rol.
 
 - **Pedido:** lista de productos con cantidades, un cliente y una ventana horaria de entrega.
 - **Ventana horaria:** franja de una hora en la que el cliente recibe el pedido. Van desde 07:00–08:00 hasta 22:00–23:00.
+- **Hora de la tienda:** todas las horas (ventanas, hora límite, historial) se expresan en la zona horaria de la tienda, **America/Lima** (UTC−5, sin horario de verano).
 - **Hora límite de cierre:** el picker debe cerrar el pedido **15 minutos antes del inicio de su ventana**, para dejar tiempo al empaque, el despacho y el traslado. Ejemplo: ventana 10:00–11:00, cierre hasta las 09:45.
-- **Pedido quemado:** pedido que no se cerró antes de su hora límite.
+- **Pedido quemado:** pedido que no se cerró antes de su hora límite. No es un estado del pedido, sino una marca que se deduce: el pedido sigue sin cerrar y ya pasó su hora límite, o se cerró después de ella.
 - **Faltante:** producto del pedido que el picker no encuentra en el estante, o del que encuentra menos unidades de las pedidas, o cuyas únicas unidades están vencidas o dañadas.
 - **Código del producto:** código de barras o, si no tiene, un código interno que se ingresa a mano (por ejemplo, el pan en bolsa).
 - **Pedido grande:** pedido con 30 productos distintos o más, sin contar las cantidades de cada uno. La app lo marca como grande para que el asignador considere enviar apoyo.
@@ -51,7 +52,7 @@ El asignador decide a quién asignar cada pedido según quién está libre y su 
 La app apoya esa decisión sin reemplazarla:
 
 - Los pedidos pendientes aparecen **ordenados por hora límite de cierre**, con su cantidad de productos y la marca de pedido grande.
-- Se ve qué pickers están **libres** y cuáles están ocupados, con el avance de su pedido actual.
+- Se ve qué pickers están **libres** y cuáles están ocupados, con el avance de su pedido actual. Un picker está libre si no tiene ningún pedido asignado ni en armado. Por ahora, cada picker tiene como máximo un pedido activo; los pedidos con varios pickers se describen en la sección 8.
 - Si el asignador elige un pedido de una ventana posterior mientras hay pendientes de una anterior, la app **muestra un aviso**, pero le permite continuar.
 
 ## 6. Flujo principal: armar un pedido
@@ -59,10 +60,23 @@ La app apoya esa decisión sin reemplazarla:
 1. El asignador asigna el pedido a un picker.
 2. El picker recibe el pedido en su celular y lo confirma.
 3. La app muestra los productos agrupados por sección (lácteos, abarrotes, limpieza…) y ordenados según el recorrido de la tienda.
-4. El picker recoge cada producto y lo marca escaneando su código o ingresándolo a mano. Cada marca se guarda al instante.
+4. El picker recoge cada producto y lo marca escaneando su código o ingresándolo a mano. El marcado es **por unidades** («recogidas 3 de 5»). Cada marca se guarda al instante.
 5. Cuando todo está resuelto, el picker cierra el pedido. El asignador ve el cambio de estado en tiempo real.
 
 En todo momento, el pedido muestra una **cuenta regresiva** hasta su hora límite de cierre.
+
+Un producto está resuelto cuando se recogieron todas sus unidades o cuando su faltante se cerró (sección 7). Mientras no exista el flujo de faltantes, un pedido solo se cierra con todas sus unidades recogidas.
+
+### 6.1 Estados del pedido
+
+| Estado    | Código     | Puede pasar a                                                | Quién hace el cambio |
+| --------- | ---------- | ------------------------------------------------------------ | -------------------- |
+| Pendiente | `pending`  | Asignado                                                     | Asignador            |
+| Asignado  | `assigned` | En armado (el picker lo confirma) o Pendiente (se desasigna) | Picker o asignador   |
+| En armado | `picking`  | Cerrado                                                      | Picker               |
+| Cerrado   | `closed`   | —                                                            | —                    |
+
+El estado cancelado llega con el flujo de faltantes, cuando el cliente cancela todo el pedido (sección 7.4). Cada cambio de estado queda en el historial del pedido con usuario y hora.
 
 ## 7. Flujo de faltantes
 
@@ -135,17 +149,17 @@ Un pedido lo arma normalmente una sola persona. Si es urgente o muy grande, el a
 - **El progreso nunca se pierde:** cada acción se guarda al momento; recargar la página, retroceder o cerrar la app no borra nada.
 - **Tiempo real:** los cambios de estado llegan a los demás roles sin recargar la página.
 - **Uso en celular:** la vista del picker, del almacenero y del área está pensada para una mano y una pantalla pequeña.
-- **Datos ficticios:** el catálogo, los pedidos y los usuarios de demostración son inventados.
+- **Datos ficticios:** el catálogo, los pedidos y los usuarios de demostración son inventados. Se generan con un script que crea las cuentas de cada rol, el catálogo y los pedidos del día. No hay registro de usuarios ni rol de administrador.
 
 ## 10. Etapas
 
 Cada etapa termina con la app desplegada y funcionando.
 
-| Etapa                    | Contenido                                                                                                                                                                                                                        |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Pedido del picker** | Cuentas y roles, catálogo ficticio, asignación de pedidos con orden por ventana, lista por secciones y en orden de recorrido, marcado manual con progreso persistente, cierre del pedido, cuenta regresiva hasta la hora límite. |
-| **2. Faltantes**         | Flujo completo de la sección 7 con los cinco roles, notificaciones en tiempo real, panel del experto con diagnóstico sugerido, historial y comentario automático.                                                                |
-| **3. Mejoras**           | Escaneo de códigos de barras con la cámara, buscador del catálogo para sustituciones, pedidos con apoyo (sección 8), métricas de tiempo por pedido.                                                                              |
+| Etapa                    | Contenido                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Pedido del picker** | Cuentas y roles, catálogo ficticio, asignación de pedidos con orden por ventana, lista por secciones y en orden de recorrido, marcado manual con progreso persistente, cierre del pedido, cuenta regresiva hasta la hora límite. El panel del asignador se actualiza cada pocos segundos; el tiempo real con Socket.IO llega en la etapa 2. |
+| **2. Faltantes**         | Flujo completo de la sección 7 con los cinco roles, notificaciones en tiempo real, panel del experto con diagnóstico sugerido, historial y comentario automático.                                                                                                                                                                           |
+| **3. Mejoras**           | Escaneo de códigos de barras con la cámara, buscador del catálogo para sustituciones, pedidos con apoyo (sección 8), métricas de tiempo por pedido.                                                                                                                                                                                         |
 
 ## 11. Fuera de alcance
 
