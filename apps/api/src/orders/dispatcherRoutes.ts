@@ -26,8 +26,13 @@ export function createDispatcherRouter(pool: pg.Pool) {
 
   router.post('/orders/:orderId/assign', async (req, res) => {
     const orderId = parseInput(idParamSchema, req.params.orderId);
-    const { pickerId } = parseInput(assignOrderSchema, req.body);
-    await assignOrder(pool, orderId, pickerId, res.locals.user!.id);
+    const input = parseInput(assignOrderSchema, req.body);
+    await assignOrder(pool, {
+      orderId,
+      pickerId: input.pickerId,
+      dispatcherId: res.locals.user!.id,
+      confirmEarlierWindow: input.confirmEarlierWindow,
+    });
     res.status(204).end();
   });
 

@@ -13,6 +13,8 @@ export const idParamSchema = z.coerce.number().int().positive();
 
 export const assignOrderSchema = z.object({
   pickerId: z.number().int().positive(),
+  // true cuando el asignador ya vio el aviso de ventanas anteriores pendientes y decidió seguir.
+  confirmEarlierWindow: z.boolean().default(false),
 });
 export type AssignOrderInput = z.infer<typeof assignOrderSchema>;
 

@@ -9,6 +9,7 @@
   --color-primary: #1f6f4a;
   --color-primary-text: #ffffff;
   --color-danger: #b42318;
+  --color-warning: #b54708;
 
   color-scheme: light;
   font-family:
@@ -33,6 +34,7 @@
     --color-primary: #3fae7c;
     --color-primary-text: #0b1f15;
     --color-danger: #f97066;
+    --color-warning: #fdb022;
 
     color-scheme: dark;
   }

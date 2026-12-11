@@ -1,4 +1,5 @@
 // Asignar y desasignar pedidos: las dos acciones del asignador que cambian el estado de un pedido.
+import { EARLIER_WINDOW_PENDING, hasEarlierPendingWindow } from '@pickflow/shared';
 import pg from 'pg';
 import { withTransaction } from '../db/transaction.ts';
 import { HttpError } from '../httpErrors.ts';
@@ -7,16 +8,23 @@ import { assertTransition, lockOrder, recordOrderEvent } from './orderTransition
 // Código de PostgreSQL para "se violó una restricción UNIQUE".
 const UNIQUE_VIOLATION = '23505';
 
-export async function assignOrder(
-  pool: pg.Pool,
-  orderId: number,
-  pickerId: number,
-  dispatcherId: number,
-): Promise<void> {
+type AssignOrderRequest = {
+  orderId: number;
+  pickerId: number;
+  dispatcherId: number;
+  /** El asignador ya vio el aviso de ventanas anteriores pendientes y decidió seguir. */
+  confirmEarlierWindow: boolean;
+};
+
+export async function assignOrder(pool: pg.Pool, request: AssignOrderRequest): Promise<void> {
+  const { orderId, pickerId, dispatcherId, confirmEarlierWindow } = request;
   try {
     await withTransaction(pool, async (client) => {
       const order = await lockOrder(client, orderId);
       assertTransition(order, 'assigned', 'dispatcher');
+      if (!confirmEarlierWindow) {
+        await assertNoEarlierPendingWindow(client, orderId);
+      }
       await assertIsFreePicker(client, pickerId);
 
       await client.query(
@@ -63,6 +71,29 @@ export async function unassignOrder(
       type: 'unassigned',
     });
   });
+}
+
+/**
+ * Si quedan pedidos pendientes de una ventana anterior, pide confirmación con 409 y un código que
+ * el frontend reconoce. No es una prohibición: con la confirmación, la asignación sigue
+ * (REQUISITOS 5). Se revisa aquí, y no solo en el navegador, porque los datos de la pantalla
+ * pueden tener unos segundos de atraso.
+ */
+async function assertNoEarlierPendingWindow(client: pg.PoolClient, orderId: number): Promise<void> {
+  const pending = await client.query<{ id: number; windowStart: Date }>(
+    `SELECT id, window_start AS "windowStart" FROM orders WHERE status = 'pending'`,
+  );
+  // El pedido a asignar sigue pendiente (lo comprobó assertTransition), así que está en la lista.
+  const selected = pending.rows.find((order) => order.id === orderId)!;
+  const pendingWindowStarts = pending.rows.map((order) => order.windowStart);
+
+  if (hasEarlierPendingWindow(pendingWindowStarts, selected.windowStart)) {
+    throw new HttpError(
+      409,
+      'Hay pedidos pendientes de ventanas anteriores',
+      EARLIER_WINDOW_PENDING,
+    );
+  }
 }
 
 /** Un picker está libre si no tiene un pedido asignado ni en armado (REQUISITOS 5). */

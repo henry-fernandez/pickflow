@@ -6,6 +6,9 @@ import { createTestPool } from '../testing/testDatabase.ts';
 import { loginAs, startTestServer } from '../testing/testServer.ts';
 
 const DEMO_PASSWORD = 'clave-demo';
+// Hora fija para el seed: a las 08:00 de Lima quedan muchas ventanas por delante, así las pruebas
+// no dependen de la hora en que se ejecuten (de noche quedaría una sola ventana).
+const SEED_TIME = new Date('2026-12-10T08:00:00-05:00');
 // Ids que crea el seed: 1 es el asignador y del 2 al 5 son los pickers.
 const DISPATCHER_ID = 1;
 const PICKER_1 = 2;
@@ -17,7 +20,7 @@ let dispatcherCookie: string;
 
 // Cada prueba parte de los datos de demo recién cargados: todos los pedidos pendientes.
 beforeEach(async () => {
-  await seedDemoData(pool, DEMO_PASSWORD, new Date());
+  await seedDemoData(pool, DEMO_PASSWORD, SEED_TIME);
   dispatcherCookie = await loginAs(server.baseUrl, 'asignador', DEMO_PASSWORD);
 });
 afterAll(async () => {
@@ -136,6 +139,24 @@ describe('POST /orders/:id/assign', () => {
     const responses = await Promise.all([assign(1, PICKER_1), assign(2, PICKER_1)]);
     const statuses = responses.map((response) => response.status).toSorted();
     expect(statuses).toEqual([204, 409]);
+  });
+
+  // El seed reparte tres pedidos por ventana: el 4 es de la segunda, con 1 a 3 pendientes antes.
+  it('pide confirmación si quedan pendientes de una ventana anterior', async () => {
+    const response = await assign(4, PICKER_1);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: 'Hay pedidos pendientes de ventanas anteriores',
+      code: 'EARLIER_WINDOW_PENDING',
+    });
+  });
+
+  it('con la confirmación del asignador, asigna aunque queden ventanas anteriores', async () => {
+    const response = await post('/orders/4/assign', {
+      pickerId: PICKER_1,
+      confirmEarlierWindow: true,
+    });
+    expect(response.status).toBe(204);
   });
 
   it('responde 400 si el usuario elegido no es un picker', async () => {

@@ -1,0 +1,17 @@
+.progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bar {
+  width: 96px;
+  height: 8px;
+  accent-color: var(--color-primary);
+}
+
+.text {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}

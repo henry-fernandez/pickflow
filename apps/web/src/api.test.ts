@@ -39,6 +39,19 @@ describe('apiRequest', () => {
     );
   });
 
+  it('incluye el código del error cuando la API lo envía', async () => {
+    mockFetch(
+      Response.json(
+        { error: 'Hay pedidos pendientes de ventanas anteriores', code: 'EARLIER_WINDOW_PENDING' },
+        { status: 409 },
+      ),
+    );
+    await expect(apiRequest('POST', '/api/algo')).rejects.toMatchObject({
+      status: 409,
+      code: 'EARLIER_WINDOW_PENDING',
+    });
+  });
+
   it('usa un mensaje genérico si la respuesta de error no es JSON', async () => {
     mockFetch(new Response('Bad Gateway', { status: 502 }));
     await expect(apiRequest('GET', '/api/algo')).rejects.toThrow('No se pudo completar la acción');

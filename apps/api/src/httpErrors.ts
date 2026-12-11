@@ -4,10 +4,13 @@ import type { z } from 'zod';
 
 export class HttpError extends Error {
   readonly status: number;
+  /** Código opcional para los casos que el frontend debe reconocer y tratar de forma especial. */
+  readonly code: string | undefined;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 

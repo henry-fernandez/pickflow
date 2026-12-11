@@ -1,4 +1,5 @@
 // Aplicación Express: rutas y middlewares. Se separa de index.ts para poder probarla sin abrir un puerto.
+import type { ApiErrorBody } from '@pickflow/shared';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type pg from 'pg';
@@ -38,7 +39,11 @@ export function handleErrors(
   _next: NextFunction,
 ): void {
   if (error instanceof HttpError) {
-    res.status(error.status).json({ error: error.message });
+    const body: ApiErrorBody = { error: error.message };
+    if (error.code) {
+      body.code = error.code;
+    }
+    res.status(error.status).json(body);
     return;
   }
   // Un error inesperado se registra completo en el servidor, pero al cliente no se le dan detalles.

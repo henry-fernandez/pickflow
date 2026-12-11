@@ -2,6 +2,12 @@
 // Las fechas viajan como texto ISO 8601, porque JSON no tiene un tipo de fecha.
 import type { OrderStatus } from './orderStatus.ts';
 
+/** Respuesta de error de la API. `code` aparece solo en los casos que el frontend trata aparte. */
+export type ApiErrorBody = { error: string; code?: string };
+
+/** La API pide confirmar antes de asignar si quedan ventanas anteriores pendientes (REQUISITOS 5). */
+export const EARLIER_WINDOW_PENDING = 'EARLIER_WINDOW_PENDING';
+
 /** Pedido pendiente en la lista del asignador (REQUISITOS 5). */
 export type PendingOrder = {
   id: number;
