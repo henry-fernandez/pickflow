@@ -1,0 +1,80 @@
+/* Estilos globales: colores, tipografía base y botones que comparten todas las pantallas. */
+
+:root {
+  --color-background: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-border: #d9dde3;
+  --color-text: #1b1f24;
+  --color-text-muted: #5b6470;
+  --color-primary: #1f6f4a;
+  --color-primary-text: #ffffff;
+  --color-danger: #b42318;
+
+  color-scheme: light;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-background);
+}
+
+/* Modo oscuro: se respeta la preferencia del dispositivo. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background: #121417;
+    --color-surface: #1c2025;
+    --color-border: #343a42;
+    --color-text: #eef0f3;
+    --color-text-muted: #a3abb6;
+    --color-primary: #3fae7c;
+    --color-primary-text: #0b1f15;
+    --color-danger: #f97066;
+
+    color-scheme: dark;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+}
+
+.page-message {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+/* Botones grandes: se usan con una mano y en movimiento (REQUISITOS 9). */
+.button {
+  font: inherit;
+  font-weight: 600;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.button-primary {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}

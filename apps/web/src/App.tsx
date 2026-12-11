@@ -1,31 +1,51 @@
-// Pantalla provisional: comprueba que el frontend, la API y la base de datos se comunican.
-import { useEffect, useState } from 'react';
-import { CLOSING_MARGIN_MINUTES } from '@pickflow/shared';
-
-type Health = { api: string; database: string } | 'loading' | 'error';
+// Rutas de la aplicación: cada rol tiene su pantalla y solo puede entrar a la suya.
+import { Navigate, Route, Routes } from 'react-router';
+import { LoginPage } from './auth/LoginPage.tsx';
+import { RequireRole } from './auth/RequireRole.tsx';
+import { ROLE_HOME_PATHS } from './auth/rolePaths.ts';
+import { useSession } from './auth/sessionContext.ts';
+import { DispatcherPage } from './dispatcher/DispatcherPage.tsx';
+import { NotAvailablePage } from './NotAvailablePage.tsx';
+import { PickerPage } from './picker/PickerPage.tsx';
 
 export function App() {
-  const [health, setHealth] = useState<Health>('loading');
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((response) => response.json() as Promise<{ api: string; database: string }>)
-      .then(setHealth)
-      .catch(() => setHealth('error'));
-  }, []);
-
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', padding: '2rem' }}>
-      <h1>PickFlow</h1>
-      {health === 'loading' && <p>Comprobando la API…</p>}
-      {health === 'error' && <p>No se pudo conectar con la API. ¿Está corriendo `pnpm dev`?</p>}
-      {typeof health === 'object' && (
-        <ul>
-          <li>API: {health.api}</li>
-          <li>Base de datos: {health.database}</li>
-        </ul>
-      )}
-      <p>Margen de cierre antes de la ventana: {CLOSING_MARGIN_MINUTES} minutos.</p>
-    </main>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/dispatcher"
+        element={
+          <RequireRole roles={['dispatcher']}>
+            <DispatcherPage />
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/picker"
+        element={
+          <RequireRole roles={['picker']}>
+            <PickerPage />
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/not-available"
+        element={
+          <RequireRole roles={['warehouse_clerk', 'expert', 'support_area']}>
+            <NotAvailablePage />
+          </RequireRole>
+        }
+      />
+      {/* Cualquier otra dirección, incluida la raíz, lleva a la pantalla que corresponde. */}
+      <Route path="*" element={<HomeRedirect />} />
+    </Routes>
   );
+}
+
+function HomeRedirect() {
+  const { user, isLoading } = useSession();
+  if (isLoading) {
+    return <p className="page-message">Cargando…</p>;
+  }
+  return <Navigate to={user ? ROLE_HOME_PATHS[user.role] : '/login'} replace />;
 }
