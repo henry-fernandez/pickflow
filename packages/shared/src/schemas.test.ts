@@ -25,14 +25,22 @@ describe('idParamSchema', () => {
   });
 });
 
+function isValidQuantityChange(pickedQuantity: number, previousPickedQuantity = 0): boolean {
+  return updatePickedQuantitySchema.safeParse({ previousPickedQuantity, pickedQuantity }).success;
+}
+
 describe('updatePickedQuantitySchema', () => {
   it('acepta cero y cantidades positivas', () => {
-    expect(updatePickedQuantitySchema.safeParse({ pickedQuantity: 0 }).success).toBe(true);
-    expect(updatePickedQuantitySchema.safeParse({ pickedQuantity: 3 }).success).toBe(true);
+    expect(isValidQuantityChange(0, 1)).toBe(true);
+    expect(isValidQuantityChange(3)).toBe(true);
   });
 
   it('rechaza cantidades negativas o con decimales', () => {
-    expect(updatePickedQuantitySchema.safeParse({ pickedQuantity: -1 }).success).toBe(false);
-    expect(updatePickedQuantitySchema.safeParse({ pickedQuantity: 1.5 }).success).toBe(false);
+    expect(isValidQuantityChange(-1)).toBe(false);
+    expect(isValidQuantityChange(1.5)).toBe(false);
+  });
+
+  it('exige la cantidad que el picker veía', () => {
+    expect(updatePickedQuantitySchema.safeParse({ pickedQuantity: 1 }).success).toBe(false);
   });
 });

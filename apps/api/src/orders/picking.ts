@@ -12,10 +12,18 @@ import {
 } from './orderTransitions.ts';
 import { requireActiveOrderId } from './pickerQueries.ts';
 
-/** El picker recibe el pedido y lo confirma: pasa de asignado a en armado (REQUISITOS 6). */
-export async function confirmOrder(pool: pg.Pool, pickerId: number): Promise<void> {
+/**
+ * El picker recibe el pedido y lo confirma: pasa de asignado a en armado (REQUISITOS 6).
+ * Se confirma solo el pedido que el picker tiene en pantalla: si el asignador se lo cambió por
+ * otro, el picker debe ver el nuevo antes de confirmarlo.
+ */
+export async function confirmOrder(
+  pool: pg.Pool,
+  pickerId: number,
+  orderId: number,
+): Promise<void> {
   await withTransaction(pool, async (client) => {
-    const order = await lockPickerOrder(client, pickerId);
+    const order = await lockPickerOrder(client, pickerId, orderId);
     assertTransition(order, 'picking', 'picker');
 
     await client.query(`UPDATE orders SET status = 'picking', confirmed_at = now() WHERE id = $1`, [
@@ -30,16 +38,24 @@ export async function confirmOrder(pool: pg.Pool, pickerId: number): Promise<voi
   });
 }
 
+type PickedQuantityChange = {
+  itemId: number;
+  /** Cantidad que el picker tenía en pantalla al marcar. */
+  previousPickedQuantity: number;
+  pickedQuantity: number;
+};
+
 /**
- * Guarda cuántas unidades de un producto lleva recogidas el picker. Se recibe el total, no un
- * "+1", para que repetir la misma petición no sume dos veces.
+ * Guarda cuántas unidades de un producto lleva recogidas el picker. Solo se guarda si la cantidad
+ * guardada sigue siendo la que el picker veía; si no, su pantalla está desactualizada (o la
+ * petición se repitió) y guardar podría perder o duplicar una unidad.
  */
 export async function updatePickedQuantity(
   pool: pg.Pool,
   pickerId: number,
-  itemId: number,
-  pickedQuantity: number,
+  change: PickedQuantityChange,
 ): Promise<void> {
+  const { itemId, previousPickedQuantity, pickedQuantity } = change;
   await withTransaction(pool, async (client) => {
     // Bloquear el pedido evita que se cierre mientras se está cambiando una cantidad.
     const order = await lockPickerOrder(client, pickerId);
@@ -55,6 +71,9 @@ export async function updatePickedQuantity(
     }
 
     const item = await findOrderItem(client, order.id, itemId);
+    if (item.pickedQuantity !== previousPickedQuantity) {
+      throw new HttpError(409, 'La cantidad de este producto cambió. Revísala y vuelve a marcar');
+    }
     if (pickedQuantity > item.quantity) {
       throw new HttpError(400, `Este producto tiene solo ${item.quantity} unidades pedidas`);
     }
@@ -71,9 +90,9 @@ export async function updatePickedQuantity(
  * Cierra el pedido. Mientras no exista el flujo de faltantes, solo se cierra con todas las
  * unidades recogidas (REQUISITOS 6).
  */
-export async function closeOrder(pool: pg.Pool, pickerId: number): Promise<void> {
+export async function closeOrder(pool: pg.Pool, pickerId: number, orderId: number): Promise<void> {
   await withTransaction(pool, async (client) => {
-    const order = await lockPickerOrder(client, pickerId);
+    const order = await lockPickerOrder(client, pickerId, orderId);
     assertTransition(order, 'closed', 'picker');
 
     const missing = await client.query(
@@ -97,13 +116,15 @@ export async function closeOrder(pool: pg.Pool, pickerId: number): Promise<void>
 }
 
 // Se busca el producto dentro del pedido del picker: un id de otro pedido da 404.
+// FOR UPDATE: dos marcas del mismo producto a la vez se guardan una después de la otra.
 async function findOrderItem(
   client: pg.PoolClient,
   orderId: number,
   itemId: number,
-): Promise<{ quantity: number }> {
-  const result = await client.query<{ quantity: number }>(
-    'SELECT quantity FROM order_items WHERE id = $1 AND order_id = $2',
+): Promise<{ quantity: number; pickedQuantity: number }> {
+  const result = await client.query<{ quantity: number; pickedQuantity: number }>(
+    `SELECT quantity, picked_quantity AS "pickedQuantity" FROM order_items
+     WHERE id = $1 AND order_id = $2 FOR UPDATE`,
     [itemId, orderId],
   );
   const item = result.rows[0];
@@ -115,12 +136,20 @@ async function findOrderItem(
 
 /**
  * Bloquea el pedido activo del picker. Entre buscarlo y bloquearlo, el asignador podría haberlo
- * desasignado y dado a otro picker; por eso se revisa de nuevo que siga siendo suyo.
+ * desasignado y dado a otro picker; por eso se revisa de nuevo que siga siendo suyo. Si se indica
+ * el pedido que el picker tiene en pantalla, también se exige que sea ese.
  */
-async function lockPickerOrder(client: pg.PoolClient, pickerId: number): Promise<LockedOrder> {
+async function lockPickerOrder(
+  client: pg.PoolClient,
+  pickerId: number,
+  expectedOrderId?: number,
+): Promise<LockedOrder> {
   const order = await lockOrder(client, await requireActiveOrderId(client, pickerId));
   if (order.pickerId !== pickerId) {
     throw new HttpError(409, 'Este pedido ya no está asignado a ti');
+  }
+  if (expectedOrderId !== undefined && order.id !== expectedOrderId) {
+    throw new HttpError(409, 'Tu pedido cambió. Revisa el pedido actual antes de seguir');
   }
   return order;
 }

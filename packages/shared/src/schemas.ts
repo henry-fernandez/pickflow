@@ -18,9 +18,19 @@ export const assignOrderSchema = z.object({
 });
 export type AssignOrderInput = z.infer<typeof assignOrderSchema>;
 
-// Se envía la cantidad total recogida, no "+1": si la petición se repite, el resultado no cambia.
-// Que no supere la cantidad pedida lo revisa la API, porque depende del producto en el pedido.
+// El picker indica sobre qué pedido actúa (confirmar o cerrar): si el pedido activo ya no es el que
+// tiene en pantalla, la API lo rechaza y el picker revisa el pedido actual antes de seguir.
+export const pickerOrderActionSchema = z.object({
+  orderId: z.number().int().positive(),
+});
+export type PickerOrderActionInput = z.infer<typeof pickerOrderActionSchema>;
+
+// Se envía la cantidad que el picker veía y la nueva, no un "+1". La API solo guarda si la cantidad
+// guardada sigue siendo la que el picker veía: así una pantalla desactualizada o una petición
+// repetida no pierde ni suma dos veces una unidad. Que la nueva no supere la cantidad pedida lo
+// revisa la API, porque depende del producto en el pedido.
 export const updatePickedQuantitySchema = z.object({
+  previousPickedQuantity: z.number().int().min(0),
   pickedQuantity: z.number().int().min(0),
 });
 export type UpdatePickedQuantityInput = z.infer<typeof updatePickedQuantitySchema>;

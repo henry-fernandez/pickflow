@@ -1,6 +1,10 @@
 // Rutas del picker, montadas en /api/picker: ver su pedido activo, confirmarlo, marcar unidades
 // y cerrarlo. Todas exigen el rol de picker y actúan solo sobre el pedido del propio picker.
-import { idParamSchema, updatePickedQuantitySchema } from '@pickflow/shared';
+import {
+  idParamSchema,
+  pickerOrderActionSchema,
+  updatePickedQuantitySchema,
+} from '@pickflow/shared';
 import express from 'express';
 import type pg from 'pg';
 import { requireRole } from '../auth/middleware.ts';
@@ -17,20 +21,22 @@ export function createPickerRouter(pool: pg.Pool) {
     res.json(await getActivePickerOrder(pool, res.locals.user!.id));
   });
 
-  router.post('/order/confirm', async (_req, res) => {
-    await confirmOrder(pool, res.locals.user!.id);
+  router.post('/order/confirm', async (req, res) => {
+    const { orderId } = parseInput(pickerOrderActionSchema, req.body);
+    await confirmOrder(pool, res.locals.user!.id, orderId);
     res.status(204).end();
   });
 
   router.put('/order/items/:itemId', async (req, res) => {
     const itemId = parseInput(idParamSchema, req.params.itemId);
-    const { pickedQuantity } = parseInput(updatePickedQuantitySchema, req.body);
-    await updatePickedQuantity(pool, res.locals.user!.id, itemId, pickedQuantity);
+    const input = parseInput(updatePickedQuantitySchema, req.body);
+    await updatePickedQuantity(pool, res.locals.user!.id, { itemId, ...input });
     res.status(204).end();
   });
 
-  router.post('/order/close', async (_req, res) => {
-    await closeOrder(pool, res.locals.user!.id);
+  router.post('/order/close', async (req, res) => {
+    const { orderId } = parseInput(pickerOrderActionSchema, req.body);
+    await closeOrder(pool, res.locals.user!.id, orderId);
     res.status(204).end();
   });
 

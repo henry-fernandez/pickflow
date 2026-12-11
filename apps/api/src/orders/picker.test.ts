@@ -42,10 +42,16 @@ async function getOrder(cookie = pickerCookie): Promise<PickerOrder | null> {
   return (await response.json()) as PickerOrder | null;
 }
 
-const confirm = () => request(pickerCookie, 'POST', '/api/picker/order/confirm');
-const close = () => request(pickerCookie, 'POST', '/api/picker/order/close');
-const setPicked = (itemId: number, pickedQuantity: number) =>
-  request(pickerCookie, 'PUT', `/api/picker/order/items/${itemId}`, { pickedQuantity });
+const confirm = (orderId = ORDER_ID) =>
+  request(pickerCookie, 'POST', '/api/picker/order/confirm', { orderId });
+const close = (orderId = ORDER_ID) =>
+  request(pickerCookie, 'POST', '/api/picker/order/close', { orderId });
+// Por defecto, el picker veía 0 unidades recogidas, como al empezar.
+const setPicked = (itemId: number, pickedQuantity: number, previousPickedQuantity = 0) =>
+  request(pickerCookie, 'PUT', `/api/picker/order/items/${itemId}`, {
+    previousPickedQuantity,
+    pickedQuantity,
+  });
 
 /** Todos los productos del pedido, en el orden en que el picker los ve. */
 async function getItems() {
@@ -98,6 +104,17 @@ describe('POST /api/picker/order/confirm', () => {
     expect(events.rows.map((row) => row.type)).toEqual(['assigned', 'confirmed']);
   });
 
+  it('responde 409 si el pedido en pantalla ya no es el asignado', async () => {
+    await request(dispatcherCookie, 'POST', `/api/dispatcher/orders/${ORDER_ID}/unassign`);
+    await request(dispatcherCookie, 'POST', '/api/dispatcher/orders/2/assign', {
+      pickerId: PICKER_1,
+    });
+
+    const response = await confirm(ORDER_ID);
+    expect(response.status).toBe(409);
+    expect((await getOrder())!.status).toBe('assigned');
+  });
+
   it('responde 409 si ya estaba confirmado', async () => {
     await confirm();
     expect((await confirm()).status).toBe(409);
@@ -122,13 +139,14 @@ describe('PUT /api/picker/order/items/:itemId', () => {
     expect(saved.rows[0].updated_by).toBe(PICKER_1);
   });
 
-  it('repetir la misma petición no suma dos veces', async () => {
+  it('responde 409 si la cantidad guardada ya no es la que veía el picker', async () => {
     await confirm();
     const [item] = await getItems();
     await setPicked(item!.id, 1);
-    await setPicked(item!.id, 1);
-    const [reloaded] = await getItems();
-    expect(reloaded!.pickedQuantity).toBe(1);
+    // Una pantalla desactualizada todavía ve 0 y vuelve a enviar 0 → 1: no se guarda.
+    expect((await setPicked(item!.id, 1, 0)).status).toBe(409);
+    // Con la cantidad actual, sí (se quita la unidad, que siempre es válido).
+    expect((await setPicked(item!.id, 0, 1)).status).toBe(204);
   });
 
   it('responde 400 si la cantidad supera la pedida', async () => {
@@ -154,6 +172,15 @@ describe('PUT /api/picker/order/items/:itemId', () => {
 });
 
 describe('POST /api/picker/order/close', () => {
+  it('responde 409 si el pedido indicado no es el activo', async () => {
+    await confirm();
+    for (const item of await getItems()) {
+      await setPicked(item.id, item.quantity);
+    }
+    expect((await close(ORDER_ID + 1)).status).toBe(409);
+    expect((await getOrder())!.status).toBe('picking');
+  });
+
   it('responde 409 si faltan unidades por recoger', async () => {
     await confirm();
     const response = await close();
