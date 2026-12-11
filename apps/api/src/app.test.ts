@@ -32,3 +32,18 @@ describe('GET /api/health', () => {
     expect(await response.json()).toEqual({ api: 'ok', database: 'unavailable' });
   });
 });
+
+describe('rutas /api desconocidas', () => {
+  it('responden 404 en JSON', async () => {
+    const pool = createTestPool();
+    const server = startTestServer(createApp(pool));
+    onTestFinished(async () => {
+      server.close();
+      await pool.end();
+    });
+
+    const response = await fetch(`${server.baseUrl}/api/no-existe`);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'Ruta no encontrada' });
+  });
+});

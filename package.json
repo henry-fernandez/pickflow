@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "pnpm --recursive --parallel dev",
+    "build": "pnpm --filter @pickflow/web build",
+    "start": "pnpm --filter @pickflow/api start",
     "test": "pnpm --recursive test",
     "typecheck": "pnpm --recursive typecheck",
     "lint": "oxlint --deny-warnings",

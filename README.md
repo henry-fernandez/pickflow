@@ -2,7 +2,7 @@
 
 Aplicación web para coordinar el armado de pedidos online en un supermercado: el picker arma el pedido desde su celular, y cuando falta un producto, el caso pasa por el almacén, el experto y el cliente sin salir de la app.
 
-> **Estado:** en diseño. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
+> **Estado:** etapa 1 implementada y funcionando en local. Falta desplegarla, que es lo que cierra una etapa según los requisitos. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
 
 ## Por qué existe
 
@@ -16,6 +16,8 @@ PickFlow nace de esas observaciones.
 
 ## Qué hace
 
+La etapa 1 ya incluye la pantalla del picker y el panel del asignador. Los faltantes y el apoyo al experto llegan en la etapa 2.
+
 - **Picker:** pedido agrupado por secciones y en orden de recorrido, progreso que nunca se pierde y cuenta regresiva hasta la hora límite del pedido.
 - **Faltantes como casos con estados:** reporte, búsqueda en almacén, evaluación del experto, llamada al cliente y cierre, con notificaciones en tiempo real e historial completo.
 - **Apoyo a la decisión del experto:** stock, último ingreso, ritmo de ventas y una sugerencia de diagnóstico (posible stock ficticio, mercadería aún en paleta o faltante real).
@@ -23,7 +25,24 @@ PickFlow nace de esas observaciones.
 
 ## Stack
 
-TypeScript · React · Node.js (Express) · PostgreSQL · Socket.IO · Vitest · Oxlint
+TypeScript · React · Node.js (Express) · PostgreSQL · Vitest · Oxlint · Socket.IO (etapa 2)
+
+### Librerías y decisiones
+
+| Elección                          | Para qué                                    | Por qué                                                                                                                                                          |
+| --------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pg` con SQL directo              | Acceso a PostgreSQL                         | Las consultas se leen tal como llegan a la base, sin un ORM que aprender. Las migraciones son archivos `.sql` que aplica un script propio.                       |
+| Zod                               | Validar lo que llega a la API               | Un mismo esquema valida en la API y describe los tipos en el frontend (`packages/shared`).                                                                       |
+| `cookie-parser`                   | Leer la cookie de sesión                    | Es el middleware estándar de Express para cookies.                                                                                                               |
+| Sesiones en PostgreSQL y `scrypt` | Inicio de sesión                            | La cookie solo lleva un token aleatorio; en la base se guarda su hash. Las contraseñas se protegen con `scrypt` de `node:crypto`, sin dependencias.              |
+| `react-router`                    | Una ruta por pantalla y redirección por rol | Es la librería de rutas más usada en React.                                                                                                                      |
+| CSS Modules                       | Estilos                                     | Vienen con Vite: cada componente tiene sus estilos sin choques de nombres y sin otra librería.                                                                   |
+| Actualización cada 10 s           | Ver cambios de otros usuarios               | Suficiente para la etapa 1. El tiempo real con Socket.IO llega en la etapa 2, junto con las notificaciones.                                                      |
+| Oxlint y Prettier                 | Revisión y formato del código               | Oxlint es rápido y ya soporta TypeScript 7.                                                                                                                      |
+| GitHub Actions                    | Integración continua                        | En cada push a `main` y en cada pull request se ejecutan los tipos, las pruebas (con una base PostgreSQL real), el linter y el formato.                          |
+| Render y Neon                     | Despliegue                                  | Ambos tienen plan gratuito sin tarjeta. Render corre un servidor Node permanente (necesario para Socket.IO en la etapa 2) y Neon da un PostgreSQL que no caduca. |
+
+La tienda trabaja en la zona horaria America/Lima: las horas se guardan en UTC y se muestran en hora de la tienda.
 
 ## Desarrollo local
 
@@ -40,16 +59,36 @@ pnpm dev                    # API en http://localhost:3000 y web en http://local
 
 Antes del primer `pnpm db:up`, cambia la contraseña en `.env` (en `POSTGRES_PASSWORD`, `DATABASE_URL` y `TEST_DATABASE_URL`).
 
-| Comando                       | Qué hace                                           |
-| ----------------------------- | -------------------------------------------------- |
-| `pnpm dev`                    | Inicia la API y el frontend con recarga automática |
-| `pnpm test`                   | Ejecuta las pruebas de todos los paquetes          |
-| `pnpm typecheck`              | Revisa los tipos de TypeScript                     |
-| `pnpm lint`                   | Busca errores probables en el código con Oxlint    |
-| `pnpm format`                 | Da formato al código con Prettier                  |
-| `pnpm db:up` / `pnpm db:down` | Inicia o detiene la base de datos                  |
-| `pnpm db:migrate`             | Aplica las migraciones pendientes                  |
-| `pnpm db:seed`                | Borra los datos y carga los de demostración        |
+### Usuarios de demostración
+
+`pnpm db:seed` crea estos usuarios, todos con la contraseña de `DEMO_PASSWORD` en `.env` (por defecto, `demo1234`). También crea un catálogo de 8 secciones y 20 pedidos, tres por ventana horaria desde la primera cuya hora límite no pasó. Si quedan pocas ventanas, los pedidos que sobran van a la última; si ya pasaron todas las horas límite de hoy, se usan las ventanas de mañana. Conviene ejecutarlo justo antes de una demostración.
+
+| Usuario                                    | Rol         | Qué puede hacer en la etapa 1                          |
+| ------------------------------------------ | ----------- | ------------------------------------------------------ |
+| `asignador`                                | Asignador   | Asignar y desasignar pedidos, y seguir su avance       |
+| `picker1`, `picker2`, `picker3`, `picker4` | Picker      | Confirmar, marcar unidades y cerrar el pedido asignado |
+| `almacenero`, `experto`, `apoyo`           | Otros roles | Entran, pero sus pantallas llegan en la etapa 2        |
+
+Para probar el flujo completo:
+
+1. Entra como `asignador` en una ventana y asigna un pedido a un picker.
+2. Entra como ese picker en una ventana privada o en otro navegador (una ventana normal comparte la sesión del asignador), con la vista de celular de las herramientas de desarrollo.
+3. Confirma el pedido, marca algunas unidades y recarga la página: el progreso sigue ahí.
+4. Marca todas las unidades (el pedido solo se cierra completo) y ciérralo: en unos segundos el asignador lo ve cerrado, a tiempo o quemado.
+
+| Comando                       | Qué hace                                                  |
+| ----------------------------- | --------------------------------------------------------- |
+| `pnpm dev`                    | Inicia la API y el frontend con recarga automática        |
+| `pnpm test`                   | Ejecuta las pruebas de todos los paquetes                 |
+| `pnpm typecheck`              | Revisa los tipos de TypeScript                            |
+| `pnpm lint`                   | Busca errores probables en el código con Oxlint           |
+| `pnpm format`                 | Da formato al código con Prettier                         |
+| `pnpm format:check`           | Revisa el formato sin cambiar archivos                    |
+| `pnpm db:up` / `pnpm db:down` | Inicia o detiene la base de datos                         |
+| `pnpm db:migrate`             | Aplica las migraciones pendientes                         |
+| `pnpm db:seed`                | Borra los datos y carga los de demostración               |
+| `pnpm build`                  | Construye la web para producción                          |
+| `pnpm start`                  | Aplica las migraciones e inicia el servidor de producción |
 
 ### Estructura
 
@@ -62,9 +101,33 @@ packages/
 docs/           Requisitos del proyecto
 ```
 
+## Despliegue
+
+En producción hay un solo servidor: Express responde las rutas `/api` y además sirve la web ya construida (`apps/web/dist`). Así la web y la API comparten dominio y la cookie de sesión funciona sin configurar CORS. En desarrollo, en cambio, la web la sirve Vite, que reenvía `/api` a la API.
+
+La app se despliega en [Render](https://render.com) (servidor) y [Neon](https://neon.com) (PostgreSQL), ambos en plan gratuito.
+
+1. **Neon:** crear un proyecto y copiar su cadena de conexión.
+2. **Render:** crear un _Web Service_ conectado a este repositorio, con:
+   - Build command: `corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm build`
+   - Start command: `pnpm start`
+   - Variables de entorno: `DATABASE_URL` (la de Neon), `NODE_ENV=production` y `NODE_VERSION=24`.
+3. **Datos de demostración:** desde la PC, ejecutar el seed contra la base de Neon. Las variables escritas en la terminal tienen prioridad sobre las del archivo `.env`. En PowerShell:
+
+   ```
+   $env:DATABASE_URL="<cadena de conexión de Neon>"; $env:DEMO_PASSWORD="<contraseña para la demo>"; pnpm db:seed; Remove-Item Env:DATABASE_URL, Env:DEMO_PASSWORD
+   ```
+
+Notas:
+
+- `--prod=false` instala también las dependencias de desarrollo: con `NODE_ENV=production` pnpm las omitiría, y hacen falta Vite para construir la web y `tsx` para ejecutar la API.
+- `pnpm start` aplica las migraciones pendientes antes de iniciar, así la base queda al día en cada despliegue.
+- En el plan gratuito de Render el servidor se duerme tras 15 minutos sin visitas; la primera visita después tarda cerca de un minuto. Conviene abrir la app un rato antes de una demostración.
+- Los pedidos de demostración dependen de la hora en que se cargan, así que antes de una demostración hay que volver a ejecutar el seed.
+
 ## Etapas
 
-1. Pedido del picker: cuentas, asignación, lista por secciones y progreso persistente.
+1. Pedido del picker: cuentas, asignación, lista por secciones y progreso persistente. **Implementada**; falta desplegarla.
 2. Flujo de faltantes con los cinco roles y tiempo real.
 3. Escaneo de códigos de barras, buscador del catálogo y pedidos con apoyo.
 

@@ -2,6 +2,8 @@
 import type { ApiErrorBody } from '@pickflow/shared';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
 import { createAuthRouter } from './auth/authRoutes.ts';
 import { createDispatcherRouter } from './orders/dispatcherRoutes.ts';
@@ -15,7 +17,8 @@ export function createApp(pool: pg.Pool) {
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
-  app.use(loadSessionUser(pool));
+  // La sesión solo se busca en las rutas de la API: los archivos de la web no consultan la base.
+  app.use('/api', loadSessionUser(pool));
 
   // Estado del servicio: lo usa el frontend para mostrar si la API y la base están disponibles.
   app.get('/api/health', async (_req, res) => {
@@ -27,8 +30,32 @@ export function createApp(pool: pg.Pool) {
   app.use('/api/dispatcher', createDispatcherRouter(pool));
   app.use('/api/picker', createPickerRouter(pool));
 
+  // Una ruta /api desconocida responde JSON, como el resto de la API, y no la página de la web.
+  app.use('/api', (_req, res) => {
+    const body: ApiErrorBody = { error: 'Ruta no encontrada' };
+    res.status(404).json(body);
+  });
+
+  // En producción, la API también sirve la web ya construida: todo queda en un mismo dominio,
+  // así la cookie de sesión funciona sin configurar CORS. En desarrollo la sirve Vite.
+  if (process.env.NODE_ENV === 'production') {
+    serveWebApp(app);
+  }
+
   app.use(handleErrors);
   return app;
+}
+
+// Carpeta que genera `pnpm build` en apps/web.
+const webBuildFolder = fileURLToPath(new URL('../../web/dist', import.meta.url));
+
+function serveWebApp(app: express.Express): void {
+  app.use(express.static(webBuildFolder));
+  // Las rutas de la web (/login, /picker, /dispatcher...) las resuelve react-router en el navegador,
+  // así que cualquier otra ruta devuelve index.html.
+  app.get('/{*path}', (_req, res) => {
+    res.sendFile(path.join(webBuildFolder, 'index.html'));
+  });
 }
 
 // Express reconoce un manejador de errores porque recibe cuatro parámetros, aunque no use next.

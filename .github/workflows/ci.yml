@@ -1,4 +1,4 @@
-# Integración continua: en cada push y pull request revisa tipos, pruebas, linter y formato.
+# Integración continua: en cada push a main y en cada pull request revisa tipos, pruebas, linter y formato.
 name: CI
 
 on:
