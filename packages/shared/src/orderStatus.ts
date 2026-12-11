@@ -6,6 +6,14 @@ export const ORDER_STATUSES = ['pending', 'assigned', 'picking', 'closed'] as co
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+/** Nombre de cada estado para mostrar al usuario (REQUISITOS 6.1). */
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  pending: 'pendiente',
+  assigned: 'asignado',
+  picking: 'en armado',
+  closed: 'cerrado',
+};
+
 type OrderTransition = { from: OrderStatus; to: OrderStatus; role: Role };
 
 // Cada fila corresponde a una fila de la tabla de REQUISITOS 6.1.

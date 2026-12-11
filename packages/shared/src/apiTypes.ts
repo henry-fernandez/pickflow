@@ -26,6 +26,34 @@ export type TrackedOrder = {
   isBurned: boolean;
 };
 
+/** Producto del pedido tal como lo ve el picker. */
+export type PickerOrderItem = {
+  id: number;
+  productCode: string;
+  productName: string;
+  quantity: number;
+  pickedQuantity: number;
+};
+
+/** Sección de la tienda con los productos del pedido que hay que recoger en ella. */
+export type PickerOrderSection = {
+  name: string;
+  items: PickerOrderItem[];
+};
+
+/**
+ * Pedido activo del picker. Las secciones vienen en orden de recorrido de la tienda y los
+ * productos, por nombre dentro de cada sección (REQUISITOS 6).
+ */
+export type PickerOrder = {
+  id: number;
+  customerName: string;
+  status: OrderStatus;
+  windowStart: string;
+  closingDeadline: string;
+  sections: PickerOrderSection[];
+};
+
 /** Picker con su pedido activo, si tiene uno. Sin pedido activo, está libre (REQUISITOS 5). */
 export type PickerSummary = {
   id: number;

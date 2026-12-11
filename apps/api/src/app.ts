@@ -4,6 +4,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import type pg from 'pg';
 import { createAuthRouter } from './auth/authRoutes.ts';
 import { createDispatcherRouter } from './orders/dispatcherRoutes.ts';
+import { createPickerRouter } from './orders/pickerRoutes.ts';
 import { loadSessionUser } from './auth/middleware.ts';
 import { isDatabaseUp } from './db/health.ts';
 import { HttpError } from './httpErrors.ts';
@@ -23,6 +24,7 @@ export function createApp(pool: pg.Pool) {
 
   app.use('/api/auth', createAuthRouter(pool));
   app.use('/api/dispatcher', createDispatcherRouter(pool));
+  app.use('/api/picker', createPickerRouter(pool));
 
   app.use(handleErrors);
   return app;

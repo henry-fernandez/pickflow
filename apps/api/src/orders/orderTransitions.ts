@@ -1,6 +1,6 @@
 // Piezas comunes a todo cambio de estado de un pedido: bloquear la fila, validar la transición
 // y dejar constancia en el historial. Toda ruta que cambia un estado pasa por aquí (AGENTS 5).
-import { canTransition, type OrderStatus, type Role } from '@pickflow/shared';
+import { ORDER_STATUS_LABELS, canTransition, type OrderStatus, type Role } from '@pickflow/shared';
 import type pg from 'pg';
 import { HttpError } from '../httpErrors.ts';
 
@@ -25,20 +25,27 @@ export async function lockOrder(client: pg.PoolClient, orderId: number): Promise
 /** Corta la petición con 409 si la tabla de REQUISITOS 6.1 no permite el cambio. */
 export function assertTransition(order: LockedOrder, nextStatus: OrderStatus, role: Role): void {
   if (!canTransition(order.status, nextStatus, role)) {
-    throw new HttpError(409, `No se puede pasar el pedido de "${order.status}" a "${nextStatus}"`);
+    // El mensaje llega a la pantalla, por eso usa los nombres en español y no los códigos.
+    throw new HttpError(
+      409,
+      `El pedido está ${ORDER_STATUS_LABELS[order.status]} y no puede pasar a ${ORDER_STATUS_LABELS[nextStatus]}`,
+    );
   }
 }
 
+type OrderEvent = {
+  orderId: number;
+  /** Quién hizo el cambio. */
+  userId: number;
+  /** Picker al que afecta el cambio: el que recibe el pedido, el que lo pierde o el que lo arma. */
+  pickerId: number;
+  type: string;
+};
+
 /** Registra el cambio en el historial del pedido, con usuario y hora (REQUISITOS 6.1). */
-export async function recordOrderEvent(
-  client: pg.PoolClient,
-  orderId: number,
-  userId: number,
-  type: string,
-): Promise<void> {
-  await client.query('INSERT INTO order_events (order_id, user_id, type) VALUES ($1, $2, $3)', [
-    orderId,
-    userId,
-    type,
-  ]);
+export async function recordOrderEvent(client: pg.PoolClient, event: OrderEvent): Promise<void> {
+  await client.query(
+    'INSERT INTO order_events (order_id, user_id, picker_id, type) VALUES ($1, $2, $3, $4)',
+    [event.orderId, event.userId, event.pickerId, event.type],
+  );
 }

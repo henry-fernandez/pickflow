@@ -93,9 +93,29 @@ describe('POST /orders/:id/assign', () => {
 
   it('deja constancia en el historial con usuario y hora', async () => {
     await assign(1, PICKER_1);
-    const events = await pool.query('SELECT user_id, type, created_at FROM order_events');
+    const events = await pool.query(
+      'SELECT user_id, picker_id, type, created_at FROM order_events',
+    );
     expect(events.rows).toEqual([
-      { user_id: DISPATCHER_ID, type: 'assigned', created_at: expect.any(Date) },
+      {
+        user_id: DISPATCHER_ID,
+        picker_id: PICKER_1,
+        type: 'assigned',
+        created_at: expect.any(Date),
+      },
+    ]);
+  });
+
+  it('el historial conserva qué picker tuvo el pedido aunque luego se reasigne', async () => {
+    await assign(1, PICKER_1);
+    await post('/orders/1/unassign');
+    await assign(1, PICKER_2);
+
+    const events = await pool.query('SELECT type, picker_id FROM order_events ORDER BY id');
+    expect(events.rows).toEqual([
+      { type: 'assigned', picker_id: PICKER_1 },
+      { type: 'unassigned', picker_id: PICKER_1 },
+      { type: 'assigned', picker_id: PICKER_2 },
     ]);
   });
 
@@ -149,6 +169,11 @@ describe('POST /orders/:id/unassign', () => {
   it('responde 409 si el picker ya confirmó el pedido', async () => {
     await assign(1, PICKER_1);
     await pool.query(`UPDATE orders SET status = 'picking' WHERE id = 1`);
-    expect((await post('/orders/1/unassign')).status).toBe(409);
+    const response = await post('/orders/1/unassign');
+    expect(response.status).toBe(409);
+    // El mensaje llega a la pantalla: usa los nombres de los estados en español.
+    expect(await response.json()).toEqual({
+      error: 'El pedido está en armado y no puede pasar a pendiente',
+    });
   });
 });

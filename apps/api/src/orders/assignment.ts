@@ -23,7 +23,12 @@ export async function assignOrder(
         `UPDATE orders SET status = 'assigned', picker_id = $2, assigned_at = now() WHERE id = $1`,
         [orderId, pickerId],
       );
-      await recordOrderEvent(client, orderId, dispatcherId, 'assigned');
+      await recordOrderEvent(client, {
+        orderId,
+        userId: dispatcherId,
+        pickerId,
+        type: 'assigned',
+      });
     });
   } catch (error) {
     // Si dos asignadores le dan a la vez un pedido distinto al mismo picker, los dos pasan la
@@ -49,7 +54,14 @@ export async function unassignOrder(
       `UPDATE orders SET status = 'pending', picker_id = NULL, assigned_at = NULL WHERE id = $1`,
       [orderId],
     );
-    await recordOrderEvent(client, orderId, dispatcherId, 'unassigned');
+    // Se usa el picker leído al bloquear el pedido, porque el UPDATE de arriba ya lo borró de
+    // orders. Un pedido asignado siempre tiene picker (restricción picker_matches_status).
+    await recordOrderEvent(client, {
+      orderId,
+      userId: dispatcherId,
+      pickerId: order.pickerId!,
+      type: 'unassigned',
+    });
   });
 }
 
