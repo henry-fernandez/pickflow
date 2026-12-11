@@ -33,10 +33,12 @@ Requisitos: Node.js 24 o superior, pnpm y Docker.
 pnpm install
 copy .env.example .env      # en Linux o macOS: cp .env.example .env
 pnpm db:up                  # levanta PostgreSQL en Docker
+pnpm db:migrate             # crea las tablas
+pnpm db:seed                # carga usuarios, catálogo y pedidos de demostración
 pnpm dev                    # API en http://localhost:3000 y web en http://localhost:5173
 ```
 
-Antes del primer `pnpm db:up`, cambia la contraseña en `.env` (en `POSTGRES_PASSWORD` y en `DATABASE_URL`).
+Antes del primer `pnpm db:up`, cambia la contraseña en `.env` (en `POSTGRES_PASSWORD`, `DATABASE_URL` y `TEST_DATABASE_URL`).
 
 | Comando                       | Qué hace                                           |
 | ----------------------------- | -------------------------------------------------- |
@@ -46,6 +48,8 @@ Antes del primer `pnpm db:up`, cambia la contraseña en `.env` (en `POSTGRES_PAS
 | `pnpm lint`                   | Busca errores probables en el código con Oxlint    |
 | `pnpm format`                 | Da formato al código con Prettier                  |
 | `pnpm db:up` / `pnpm db:down` | Inicia o detiene la base de datos                  |
+| `pnpm db:migrate`             | Aplica las migraciones pendientes                  |
+| `pnpm db:seed`                | Borra los datos y carga los de demostración        |
 
 ### Estructura
 

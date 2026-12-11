@@ -14,7 +14,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose up -d",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @pickflow/api db:migrate",
+    "db:seed": "pnpm --filter @pickflow/api db:seed"
   },
   "devDependencies": {
     "oxlint": "1.97.0",

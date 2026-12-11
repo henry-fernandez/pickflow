@@ -13,6 +13,8 @@ services:
     volumes:
       # Desde PostgreSQL 18 la imagen guarda los datos dentro de /var/lib/postgresql.
       - pgdata:/var/lib/postgresql
+      # Scripts que PostgreSQL ejecuta al crear la base por primera vez (crea pickflow_test).
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 5s
