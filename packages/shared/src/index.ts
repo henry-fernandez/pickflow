@@ -1,4 +1,5 @@
 // Tipos y reglas del negocio que comparten el frontend y la API.
+export * from './apiTypes.ts';
 export * from './orders.ts';
 export * from './orderStatus.ts';
 export * from './roles.ts';

@@ -11,6 +11,20 @@ export function startTestServer(app: Express): TestServer {
   return { baseUrl: `http://127.0.0.1:${port}`, close: () => server.close() };
 }
 
+/** Inicia sesión y devuelve la cookie para usarla en las siguientes peticiones. */
+export async function loginAs(
+  baseUrl: string,
+  username: string,
+  password: string,
+): Promise<string> {
+  const response = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  return getSessionCookie(response);
+}
+
 /** Extrae "nombre=valor" de la cookie de sesión de una respuesta, para reenviarla en otra petición. */
 export function getSessionCookie(response: Response): string {
   const cookie = response.headers.getSetCookie()[0];

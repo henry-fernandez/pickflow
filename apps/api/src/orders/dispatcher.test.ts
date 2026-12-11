@@ -1,0 +1,154 @@
+import type { PendingOrder, PickerSummary, TrackedOrder } from '@pickflow/shared';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../app.ts';
+import { seedDemoData } from '../db/demoSeed.ts';
+import { createTestPool } from '../testing/testDatabase.ts';
+import { loginAs, startTestServer } from '../testing/testServer.ts';
+
+const DEMO_PASSWORD = 'clave-demo';
+// Ids que crea el seed: 1 es el asignador y del 2 al 5 son los pickers.
+const DISPATCHER_ID = 1;
+const PICKER_1 = 2;
+const PICKER_2 = 3;
+
+const pool = createTestPool();
+const server = startTestServer(createApp(pool));
+let dispatcherCookie: string;
+
+// Cada prueba parte de los datos de demo recién cargados: todos los pedidos pendientes.
+beforeEach(async () => {
+  await seedDemoData(pool, DEMO_PASSWORD, new Date());
+  dispatcherCookie = await loginAs(server.baseUrl, 'asignador', DEMO_PASSWORD);
+});
+afterAll(async () => {
+  server.close();
+  await pool.end();
+});
+
+function get(path: string, cookie = dispatcherCookie): Promise<Response> {
+  return fetch(`${server.baseUrl}/api/dispatcher${path}`, { headers: { Cookie: cookie } });
+}
+
+function post(path: string, body?: object): Promise<Response> {
+  return fetch(`${server.baseUrl}/api/dispatcher${path}`, {
+    method: 'POST',
+    headers: { Cookie: dispatcherCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  });
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  return (await (await get(path)).json()) as T;
+}
+
+function assign(orderId: number, pickerId: number): Promise<Response> {
+  return post(`/orders/${orderId}/assign`, { pickerId });
+}
+
+describe('permisos', () => {
+  it('rechaza a un picker con 403', async () => {
+    const pickerCookie = await loginAs(server.baseUrl, 'picker1', DEMO_PASSWORD);
+    expect((await get('/orders/pending', pickerCookie)).status).toBe(403);
+  });
+});
+
+describe('GET /orders/pending', () => {
+  it('ordena por hora límite, 15 minutos antes de cada ventana', async () => {
+    const orders = await getJson<PendingOrder[]>('/orders/pending');
+    expect(orders).toHaveLength(20);
+
+    const deadlines = orders.map((order) => order.closingDeadline);
+    expect(deadlines).toEqual(deadlines.toSorted());
+
+    const first = orders[0]!;
+    const minutesBefore =
+      (Date.parse(first.windowStart) - Date.parse(first.closingDeadline)) / 60_000;
+    expect(minutesBefore).toBe(15);
+  });
+
+  it('marca como grandes los pedidos de 30 productos distintos o más', async () => {
+    const orders = await getJson<PendingOrder[]>('/orders/pending');
+    for (const order of orders) {
+      expect(order.isLarge).toBe(order.productCount >= 30);
+    }
+  });
+});
+
+describe('POST /orders/:id/assign', () => {
+  it('asigna el pedido: sale de pendientes y el picker queda ocupado', async () => {
+    expect((await assign(1, PICKER_1)).status).toBe(204);
+
+    const pending = await getJson<PendingOrder[]>('/orders/pending');
+    expect(pending.map((order) => order.id)).not.toContain(1);
+
+    const tracked = await getJson<TrackedOrder[]>('/orders/tracking');
+    expect(tracked).toEqual([
+      expect.objectContaining({ id: 1, status: 'assigned', pickerName: 'Luis Quispe' }),
+    ]);
+
+    const pickers = await getJson<PickerSummary[]>('/pickers');
+    const picker = pickers.find((candidate) => candidate.id === PICKER_1);
+    expect(picker?.activeOrder).toMatchObject({ id: 1, status: 'assigned', pickedUnits: 0 });
+  });
+
+  it('deja constancia en el historial con usuario y hora', async () => {
+    await assign(1, PICKER_1);
+    const events = await pool.query('SELECT user_id, type, created_at FROM order_events');
+    expect(events.rows).toEqual([
+      { user_id: DISPATCHER_ID, type: 'assigned', created_at: expect.any(Date) },
+    ]);
+  });
+
+  it('responde 409 si el pedido ya no está pendiente', async () => {
+    await assign(1, PICKER_1);
+    const response = await assign(1, PICKER_2);
+    expect(response.status).toBe(409);
+  });
+
+  it('responde 409 si el picker ya tiene un pedido activo', async () => {
+    await assign(1, PICKER_1);
+    const response = await assign(2, PICKER_1);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: 'El picker ya tiene un pedido activo' });
+  });
+
+  it('si dos asignaciones al mismo picker llegan a la vez, solo una se guarda', async () => {
+    const responses = await Promise.all([assign(1, PICKER_1), assign(2, PICKER_1)]);
+    const statuses = responses.map((response) => response.status).toSorted();
+    expect(statuses).toEqual([204, 409]);
+  });
+
+  it('responde 400 si el usuario elegido no es un picker', async () => {
+    expect((await assign(1, DISPATCHER_ID)).status).toBe(400);
+  });
+
+  it('responde 404 si el pedido no existe', async () => {
+    expect((await assign(9999, PICKER_1)).status).toBe(404);
+  });
+
+  it('responde 400 si falta el picker', async () => {
+    expect((await post('/orders/1/assign', {})).status).toBe(400);
+  });
+});
+
+describe('POST /orders/:id/unassign', () => {
+  it('devuelve el pedido a pendientes y libera al picker', async () => {
+    await assign(1, PICKER_1);
+    expect((await post('/orders/1/unassign')).status).toBe(204);
+
+    const pending = await getJson<PendingOrder[]>('/orders/pending');
+    expect(pending.map((order) => order.id)).toContain(1);
+    const pickers = await getJson<PickerSummary[]>('/pickers');
+    expect(pickers.every((picker) => picker.activeOrder === null)).toBe(true);
+  });
+
+  it('responde 409 si el pedido sigue pendiente', async () => {
+    expect((await post('/orders/1/unassign')).status).toBe(409);
+  });
+
+  it('responde 409 si el picker ya confirmó el pedido', async () => {
+    await assign(1, PICKER_1);
+    await pool.query(`UPDATE orders SET status = 'picking' WHERE id = 1`);
+    expect((await post('/orders/1/unassign')).status).toBe(409);
+  });
+});
