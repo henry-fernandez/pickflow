@@ -4,3 +4,4 @@ export * from './orderStatus.ts';
 export * from './roles.ts';
 export * from './schemas.ts';
 export * from './timeWindow.ts';
+export * from './users.ts';

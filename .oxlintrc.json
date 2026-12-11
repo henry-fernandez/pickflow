@@ -8,6 +8,8 @@
   "rules": {
     // Con el JSX moderno ("jsx": "react-jsx" en el tsconfig) ya no hace falta importar React.
     "react/react-in-jsx-scope": "off",
+    // Express 5 envía al manejador de errores los rechazos de las rutas async; esta regla es para Express 4.
+    "oxc/no-async-endpoint-handlers": "off",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error"
   }
