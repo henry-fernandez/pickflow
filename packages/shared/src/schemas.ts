@@ -1,6 +1,7 @@
 // Esquemas de validación de lo que el frontend envía a la API.
 // La API los usa para rechazar datos inválidos (AGENTS 5) y el frontend, para validar formularios.
 import { z } from 'zod';
+import { PAUSE_REASONS } from './orderPause.ts';
 
 export const loginSchema = z.object({
   username: z.string().trim().min(1, 'Ingresa tu usuario'),
@@ -34,3 +35,23 @@ export const updatePickedQuantitySchema = z.object({
   pickedQuantity: z.number().int().min(0),
 });
 export type UpdatePickedQuantityInput = z.infer<typeof updatePickedQuantitySchema>;
+
+/** Largo máximo del comentario opcional al pausar un pedido. */
+export const PAUSE_COMMENT_MAX_LENGTH = 200;
+
+// Pausar un pedido (REQUISITOS 6.2). Como al confirmar o cerrar, se envía el pedido que el picker
+// tiene en pantalla. Un comentario vacío se guarda como "sin comentario".
+export const pauseOrderSchema = z.object({
+  orderId: z.number().int().positive(),
+  reason: z.enum(PAUSE_REASONS, 'Elige el motivo de la pausa'),
+  comment: z
+    .string()
+    .trim()
+    .max(
+      PAUSE_COMMENT_MAX_LENGTH,
+      `El comentario admite hasta ${PAUSE_COMMENT_MAX_LENGTH} caracteres`,
+    )
+    .optional()
+    .transform((comment) => comment || undefined),
+});
+export type PauseOrderInput = z.input<typeof pauseOrderSchema>;

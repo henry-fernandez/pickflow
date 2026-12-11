@@ -2,7 +2,7 @@
 
 Aplicación web para coordinar el armado de pedidos online en un supermercado: el picker arma el pedido desde su celular, y cuando falta un producto, el caso pasa por el almacén, el experto y el cliente sin salir de la app.
 
-> **Estado:** etapa 1 implementada y funcionando en local. Falta desplegarla, que es lo que cierra una etapa según los requisitos. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
+> **Estado:** etapa 1 terminada y desplegada en [pickflow-mru3.onrender.com](https://pickflow-mru3.onrender.com) (usuarios de demostración más abajo; la primera visita puede tardar cerca de un minuto). Etapa 2 en curso: ya se pueden pausar y reanudar pedidos. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
 
 ## Por qué existe
 
@@ -16,7 +16,7 @@ PickFlow nace de esas observaciones.
 
 ## Qué hace
 
-La etapa 1 ya incluye la pantalla del picker y el panel del asignador. Los faltantes y el apoyo al experto llegan en la etapa 2.
+Ya están la pantalla del picker, el panel del asignador y la pausa de pedidos. Los faltantes y el apoyo al experto llegan con el resto de la etapa 2.
 
 - **Picker:** pedido agrupado por secciones y en orden de recorrido, progreso que nunca se pierde y cuenta regresiva hasta la hora límite del pedido.
 - **Faltantes como casos con estados:** reporte, búsqueda en almacén, evaluación del experto, llamada al cliente y cierre, con notificaciones en tiempo real e historial completo.
@@ -63,11 +63,11 @@ Antes del primer `pnpm db:up`, cambia la contraseña en `.env` (en `POSTGRES_PAS
 
 `pnpm db:seed` crea estos usuarios, todos con la contraseña de `DEMO_PASSWORD` en `.env` (por defecto, `demo1234`). También crea un catálogo de 8 secciones y 20 pedidos, tres por ventana horaria desde la primera cuya hora límite no pasó. Si quedan pocas ventanas, los pedidos que sobran van a la última; si ya pasaron todas las horas límite de hoy, se usan las ventanas de mañana. Conviene ejecutarlo justo antes de una demostración.
 
-| Usuario                                    | Rol         | Qué puede hacer en la etapa 1                          |
-| ------------------------------------------ | ----------- | ------------------------------------------------------ |
-| `asignador`                                | Asignador   | Asignar y desasignar pedidos, y seguir su avance       |
-| `picker1`, `picker2`, `picker3`, `picker4` | Picker      | Confirmar, marcar unidades y cerrar el pedido asignado |
-| `almacenero`, `experto`, `apoyo`           | Otros roles | Entran, pero sus pantallas llegan en la etapa 2        |
+| Usuario                                    | Rol         | Qué puede hacer hoy                                   |
+| ------------------------------------------ | ----------- | ----------------------------------------------------- |
+| `asignador`                                | Asignador   | Asignar y desasignar pedidos, y seguir su avance      |
+| `picker1`, `picker2`, `picker3`, `picker4` | Picker      | Confirmar, marcar unidades, pausar y cerrar su pedido |
+| `almacenero`, `experto`, `apoyo`           | Otros roles | Entran, pero sus pantallas llegan en la etapa 2       |
 
 Para probar el flujo completo:
 
@@ -75,6 +75,7 @@ Para probar el flujo completo:
 2. Entra como ese picker en una ventana privada o en otro navegador (una ventana normal comparte la sesión del asignador), con la vista de celular de las herramientas de desarrollo.
 3. Confirma el pedido, marca algunas unidades y recarga la página: el progreso sigue ahí.
 4. Marca todas las unidades (el pedido solo se cierra completo) y ciérralo: en unos segundos el asignador lo ve cerrado, a tiempo o quemado.
+5. Para probar la pausa, en otro pedido marca algunas unidades y toca **Pausar**: el pedido vuelve a la lista del asignador con su motivo y su avance, y cualquier picker puede continuarlo.
 
 | Comando                       | Qué hace                                                  |
 | ----------------------------- | --------------------------------------------------------- |
@@ -109,7 +110,7 @@ La app se despliega en [Render](https://render.com) (servidor) y [Neon](https://
 
 1. **Neon:** crear un proyecto y copiar su cadena de conexión.
 2. **Render:** crear un _Web Service_ conectado a este repositorio, con:
-   - Build command: `corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm build`
+   - Build command: `pnpm install --frozen-lockfile --prod=false && pnpm build`
    - Start command: `pnpm start`
    - Variables de entorno: `DATABASE_URL` (la de Neon), `NODE_ENV=production` y `NODE_VERSION=24`.
 3. **Datos de demostración:** desde la PC, ejecutar el seed contra la base de Neon. Las variables escritas en la terminal tienen prioridad sobre las del archivo `.env`. En PowerShell:
@@ -127,8 +128,8 @@ Notas:
 
 ## Etapas
 
-1. Pedido del picker: cuentas, asignación, lista por secciones y progreso persistente. **Implementada**; falta desplegarla.
-2. Flujo de faltantes con los cinco roles y tiempo real.
+1. Pedido del picker: cuentas, asignación, lista por secciones y progreso persistente. **Terminada y desplegada.**
+2. Pausa de pedidos (**implementada**), flujo de faltantes con los cinco roles y tiempo real.
 3. Escaneo de códigos de barras, buscador del catálogo y pedidos con apoyo.
 
 Los datos de demostración son ficticios.

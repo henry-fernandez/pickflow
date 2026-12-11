@@ -54,6 +54,7 @@ La app apoya esa decisión sin reemplazarla:
 - Los pedidos pendientes aparecen **ordenados por hora límite de cierre**, con su cantidad de productos y la marca de pedido grande.
 - Se ve qué pickers están **libres** y cuáles están ocupados, con el avance de su pedido actual. Un picker está libre si no tiene ningún pedido asignado ni en armado. Por ahora, cada picker tiene como máximo un pedido activo; los pedidos con varios pickers se describen en la sección 8.
 - Si el asignador elige un pedido de una ventana posterior mientras hay pendientes de una anterior, la app **muestra un aviso**, pero le permite continuar.
+- Los pedidos **pausados** (sección 6.2) aparecen junto a los pendientes, ordenados por hora límite, con su motivo y su avance.
 
 ## 6. Flujo principal: armar un pedido
 
@@ -73,10 +74,22 @@ Un producto está resuelto cuando se recogieron todas sus unidades o cuando su f
 | --------- | ---------- | ------------------------------------------------------------ | -------------------- |
 | Pendiente | `pending`  | Asignado                                                     | Asignador            |
 | Asignado  | `assigned` | En armado (el picker lo confirma) o Pendiente (se desasigna) | Picker o asignador   |
-| En armado | `picking`  | Cerrado                                                      | Picker               |
+| En armado | `picking`  | Cerrado o Pausado                                            | Picker               |
+| Pausado   | `paused`   | Asignado (al reasignarlo)                                    | Asignador            |
 | Cerrado   | `closed`   | —                                                            | —                    |
 
-El estado cancelado llega con el flujo de faltantes, cuando el cliente cancela todo el pedido (sección 7.4). Cada cambio de estado queda en el historial del pedido con usuario, hora y el picker afectado: el que recibe el pedido, el que lo pierde al desasignarse o el que lo arma.
+El estado cancelado llega con el flujo de faltantes, cuando el cliente cancela todo el pedido (sección 7.4). Cada cambio de estado queda en el historial del pedido con usuario, hora y el picker afectado: el que recibe el pedido, el que lo pierde al desasignarse, el que lo arma o el que lo pausa. Al pausar se registran además el motivo y el avance en ese momento, así se sabe qué parte armó cada picker.
+
+### 6.2 Pausar un pedido
+
+El picker puede pausar el pedido que está armando, por ejemplo cuando arma un día antes un pedido de mañana (pre-picking) y deja los perecibles para el día siguiente. Al pausar elige un motivo: **Pre-picking**, **Esperando perecibles**, **Faltante pendiente** u **Otro**, con un comentario opcional. La app le recuerda cuidar la cadena de frío de los productos congelados.
+
+- Lo recogido se conserva: pausar no borra ninguna marca.
+- El picker queda libre para recibir otro pedido.
+- El pedido vuelve a la lista del asignador, marcado como pausado con su motivo y su avance. Para reanudarlo, el asignador lo asigna a cualquier picker, que continúa desde donde quedó.
+- Solo el picker puede pausar su pedido: así nunca pierde un pedido sin saberlo.
+- Un faltante abierto sigue su curso aunque el pedido esté pausado.
+- Un pedido pausado que no se cierra antes de su hora límite queda quemado, como cualquier otro.
 
 ## 7. Flujo de faltantes
 
@@ -158,7 +171,7 @@ Cada etapa termina con la app desplegada y funcionando.
 | Etapa                    | Contenido                                                                                                                                                                                                                                                                                                                                   |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1. Pedido del picker** | Cuentas y roles, catálogo ficticio, asignación de pedidos con orden por ventana, lista por secciones y en orden de recorrido, marcado manual con progreso persistente, cierre del pedido, cuenta regresiva hasta la hora límite. El panel del asignador se actualiza cada pocos segundos; el tiempo real con Socket.IO llega en la etapa 2. |
-| **2. Faltantes**         | Flujo completo de la sección 7 con los cinco roles, notificaciones en tiempo real, panel del experto con diagnóstico sugerido, historial y comentario automático.                                                                                                                                                                           |
+| **2. Faltantes**         | Pausar y reanudar pedidos (sección 6.2). Flujo completo de la sección 7 con los cinco roles, notificaciones en tiempo real, panel del experto con diagnóstico sugerido, historial y comentario automático.                                                                                                                                  |
 | **3. Mejoras**           | Escaneo de códigos de barras con la cámara, buscador del catálogo para sustituciones, pedidos con apoyo (sección 8), métricas de tiempo por pedido.                                                                                                                                                                                         |
 
 ## 11. Fuera de alcance

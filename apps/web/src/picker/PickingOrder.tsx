@@ -1,8 +1,11 @@
 // Pedido en armado: productos agrupados por sección en el orden de recorrido de la tienda
-// (REQUISITOS 6). Abajo, al alcance del pulgar, el marcado por código y el botón para cerrar.
-import type { PickerOrder, PickerOrderItem } from '@pickflow/shared';
+// (REQUISITOS 6). Abajo, al alcance del pulgar, el marcado por código y los botones para pausar
+// (REQUISITOS 6.2) y cerrar.
+import type { PauseReason, PickerOrder, PickerOrderItem } from '@pickflow/shared';
+import { useState } from 'react';
 import { countOrderUnits, countUnits } from './orderProgress.ts';
 import { OrderItemRow } from './OrderItemRow.tsx';
+import { PauseOrderDialog } from './PauseOrderDialog.tsx';
 import { ProductCodeForm } from './ProductCodeForm.tsx';
 import styles from './PickerPage.module.css';
 
@@ -11,6 +14,7 @@ type PickingOrderProps = {
   savingItemIds: ReadonlySet<number>;
   isBusy: boolean;
   onChangeQuantity: (item: PickerOrderItem, pickedQuantity: number) => void;
+  onPause: (reason: PauseReason, comment: string) => void;
   onClose: () => void;
 };
 
@@ -19,12 +23,17 @@ export function PickingOrder({
   savingItemIds,
   isBusy,
   onChangeQuantity,
+  onPause,
   onClose,
 }: PickingOrderProps) {
+  const [isPauseDialogOpen, setIsPauseDialogOpen] = useState(false);
   const units = countOrderUnits(order);
   const missingUnits = units.total - units.picked;
   // Con un cambio todavía guardándose no se cierra: la API debe tener primero todas las unidades.
   const canClose = missingUnits === 0 && savingItemIds.size === 0 && !isBusy;
+  // Igual que al cerrar: no se pausa con una marca todavía guardándose, para que el avance que
+  // queda en el historial sea el real.
+  const canPause = savingItemIds.size === 0 && !isBusy;
 
   return (
     <>
@@ -63,6 +72,14 @@ export function PickingOrder({
         <div className={styles.actionRow}>
           <span className={styles.actionHint}>{describeMissingUnits(missingUnits)}</span>
           <button
+            className={`button ${styles.actionButton} ${styles.pauseButton}`}
+            type="button"
+            onClick={() => setIsPauseDialogOpen(true)}
+            disabled={!canPause}
+          >
+            Pausar
+          </button>
+          <button
             className={`button button-primary ${styles.actionButton}`}
             type="button"
             onClick={onClose}
@@ -72,6 +89,17 @@ export function PickingOrder({
           </button>
         </div>
       </div>
+
+      {isPauseDialogOpen && (
+        <PauseOrderDialog
+          orderId={order.id}
+          onCancel={() => setIsPauseDialogOpen(false)}
+          onPause={(reason, comment) => {
+            setIsPauseDialogOpen(false);
+            onPause(reason, comment);
+          }}
+        />
+      )}
     </>
   );
 }

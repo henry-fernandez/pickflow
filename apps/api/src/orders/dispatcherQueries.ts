@@ -6,6 +6,7 @@ import {
   isBurned,
   isLargeOrder,
   type OrderStatus,
+  type PauseReason,
   type PendingOrder,
   type PickerSummary,
   type TrackedOrder,
@@ -13,34 +14,68 @@ import {
 import type pg from 'pg';
 
 /**
- * Pedidos pendientes ordenados por hora límite, para atender primero las ventanas más próximas
- * (REQUISITOS 5). Ordenar por inicio de ventana es lo mismo: la hora límite es 15 minutos antes.
+ * Pedidos que esperan asignación, pendientes y pausados, ordenados por hora límite para atender
+ * primero las ventanas más próximas (REQUISITOS 5 y 6.2). Ordenar por inicio de ventana es lo
+ * mismo: la hora límite es 15 minutos antes.
  */
 export async function listPendingOrders(pool: pg.Pool): Promise<PendingOrder[]> {
+  // La subconsulta LATERAL busca, para cada pedido pausado, su última pausa: el motivo y quién
+  // pausó están en el historial, no en la tabla orders.
   const result = await pool.query<{
     id: number;
     customerName: string;
+    status: 'pending' | 'paused';
     windowStart: Date;
     productCount: number;
+    pickedUnits: number;
+    totalUnits: number;
+    pauseReason: PauseReason | null;
+    pauseComment: string | null;
+    pausedByName: string | null;
   }>(
     `SELECT orders.id,
             orders.customer_name AS "customerName",
+            orders.status,
             orders.window_start AS "windowStart",
-            count(order_items.id)::int AS "productCount"
+            count(order_items.id)::int AS "productCount",
+            sum(order_items.picked_quantity)::int AS "pickedUnits",
+            sum(order_items.quantity)::int AS "totalUnits",
+            last_pause.pause_reason AS "pauseReason",
+            last_pause.pause_comment AS "pauseComment",
+            last_pause.picker_name AS "pausedByName"
      FROM orders
      JOIN order_items ON order_items.order_id = orders.id
-     WHERE orders.status = 'pending'
-     GROUP BY orders.id
+     LEFT JOIN LATERAL (
+       SELECT order_events.pause_reason, order_events.pause_comment, users.display_name AS picker_name
+       FROM order_events
+       JOIN users ON users.id = order_events.picker_id
+       WHERE order_events.order_id = orders.id AND order_events.type = 'paused'
+       ORDER BY order_events.created_at DESC, order_events.id DESC
+       LIMIT 1
+     ) AS last_pause ON orders.status = 'paused'
+     WHERE orders.status IN ('pending', 'paused')
+     GROUP BY orders.id, last_pause.pause_reason, last_pause.pause_comment, last_pause.picker_name
      ORDER BY orders.window_start, orders.id`,
   );
 
   return result.rows.map((row) => ({
     id: row.id,
     customerName: row.customerName,
+    status: row.status,
     windowStart: row.windowStart.toISOString(),
     closingDeadline: getClosingDeadline(row.windowStart).toISOString(),
     productCount: row.productCount,
     isLarge: isLargeOrder(row.productCount),
+    pickedUnits: row.pickedUnits,
+    totalUnits: row.totalUnits,
+    pause:
+      row.pauseReason === null
+        ? null
+        : {
+            reason: row.pauseReason,
+            comment: row.pauseComment,
+            pickerName: row.pausedByName!,
+          },
   }));
 }
 

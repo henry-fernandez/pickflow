@@ -1,5 +1,6 @@
 // Forma de las respuestas de la API que usa el frontend.
 // Las fechas viajan como texto ISO 8601, porque JSON no tiene un tipo de fecha.
+import type { PauseReason } from './orderPause.ts';
 import type { OrderStatus } from './orderStatus.ts';
 
 /** Respuesta de error de la API. `code` aparece solo en los casos que el frontend trata aparte. */
@@ -8,14 +9,22 @@ export type ApiErrorBody = { error: string; code?: string };
 /** La API pide confirmar antes de asignar si quedan ventanas anteriores pendientes (REQUISITOS 5). */
 export const EARLIER_WINDOW_PENDING = 'EARLIER_WINDOW_PENDING';
 
-/** Pedido pendiente en la lista del asignador (REQUISITOS 5). */
+/**
+ * Pedido que espera asignación en la lista del asignador: pendiente o pausado (REQUISITOS 5 y 6.2).
+ * El avance importa en los pausados, que conservan lo recogido.
+ */
 export type PendingOrder = {
   id: number;
   customerName: string;
+  status: 'pending' | 'paused';
   windowStart: string;
   closingDeadline: string;
   productCount: number;
   isLarge: boolean;
+  pickedUnits: number;
+  totalUnits: number;
+  /** Datos de la última pausa; null si el pedido está pendiente. */
+  pause: { reason: PauseReason; comment: string | null; pickerName: string } | null;
 };
 
 /** Pedido con picker que el asignador sigue: asignado, en armado o cerrado hoy. */

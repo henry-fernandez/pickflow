@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { idParamSchema, loginSchema, updatePickedQuantitySchema } from './schemas.ts';
+import {
+  idParamSchema,
+  loginSchema,
+  PAUSE_COMMENT_MAX_LENGTH,
+  pauseOrderSchema,
+  updatePickedQuantitySchema,
+} from './schemas.ts';
 
 describe('loginSchema', () => {
   it('quita los espacios del usuario', () => {
@@ -42,5 +48,33 @@ describe('updatePickedQuantitySchema', () => {
 
   it('exige la cantidad que el picker veía', () => {
     expect(updatePickedQuantitySchema.safeParse({ pickedQuantity: 1 }).success).toBe(false);
+  });
+});
+
+describe('pauseOrderSchema', () => {
+  it('acepta un motivo de la lista sin comentario', () => {
+    expect(pauseOrderSchema.parse({ orderId: 1, reason: 'pre_picking' })).toEqual({
+      orderId: 1,
+      reason: 'pre_picking',
+    });
+  });
+
+  it('trata un comentario en blanco como si no hubiera comentario', () => {
+    expect(pauseOrderSchema.parse({ orderId: 1, reason: 'other', comment: '   ' }).comment).toBe(
+      undefined,
+    );
+  });
+
+  it('rechaza un motivo que no está en la lista', () => {
+    const result = pauseOrderSchema.safeParse({ orderId: 1, reason: 'cansado' });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe('Elige el motivo de la pausa');
+  });
+
+  it('rechaza un comentario demasiado largo', () => {
+    const comment = 'x'.repeat(PAUSE_COMMENT_MAX_LENGTH + 1);
+    expect(pauseOrderSchema.safeParse({ orderId: 1, reason: 'other', comment }).success).toBe(
+      false,
+    );
   });
 });

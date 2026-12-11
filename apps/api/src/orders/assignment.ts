@@ -74,16 +74,17 @@ export async function unassignOrder(
 }
 
 /**
- * Si quedan pedidos pendientes de una ventana anterior, pide confirmación con 409 y un código que
+ * Si quedan pedidos sin asignar (pendientes o pausados) de una ventana anterior, pide confirmación con 409 y un código que
  * el frontend reconoce. No es una prohibición: con la confirmación, la asignación sigue
  * (REQUISITOS 5). Se revisa aquí, y no solo en el navegador, porque los datos de la pantalla
  * pueden tener unos segundos de atraso.
  */
 async function assertNoEarlierPendingWindow(client: pg.PoolClient, orderId: number): Promise<void> {
+  // Un pedido pausado también espera asignación (REQUISITOS 5 y 6.2), así que cuenta igual.
   const pending = await client.query<{ id: number; windowStart: Date }>(
-    `SELECT id, window_start AS "windowStart" FROM orders WHERE status = 'pending'`,
+    `SELECT id, window_start AS "windowStart" FROM orders WHERE status IN ('pending', 'paused')`,
   );
-  // El pedido a asignar sigue pendiente (lo comprobó assertTransition), así que está en la lista.
+  // El pedido a asignar sigue sin asignar (lo comprobó assertTransition), así que está en la lista.
   const selected = pending.rows.find((order) => order.id === orderId)!;
   const pendingWindowStarts = pending.rows.map((order) => order.windowStart);
 

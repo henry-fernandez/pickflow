@@ -1,6 +1,6 @@
-// Acciones del picker sobre su pedido: confirmarlo, marcar unidades recogidas y cerrarlo.
+// Acciones del picker sobre su pedido: confirmarlo, marcar unidades recogidas, pausarlo y cerrarlo.
 // Cada acción se guarda en el momento, dentro de una transacción (REQUISITOS 9).
-import { ORDER_STATUS_LABELS } from '@pickflow/shared';
+import { ORDER_STATUS_LABELS, type PauseReason } from '@pickflow/shared';
 import type pg from 'pg';
 import { withTransaction } from '../db/transaction.ts';
 import { HttpError } from '../httpErrors.ts';
@@ -83,6 +83,50 @@ export async function updatePickedQuantity(
        WHERE id = $1`,
       [itemId, pickedQuantity, pickerId],
     );
+  });
+}
+
+type PauseRequest = {
+  /** Pedido que el picker tiene en pantalla. */
+  orderId: number;
+  reason: PauseReason;
+  comment?: string;
+};
+
+/**
+ * Pausa el pedido en armado (REQUISITOS 6.2). Las unidades recogidas se conservan y el picker queda
+ * libre: el pedido vuelve a la lista del asignador sin picker, hasta que lo asigne a otro o al mismo.
+ * El historial guarda el avance al pausar, para saber qué parte armó cada picker.
+ */
+export async function pauseOrder(
+  pool: pg.Pool,
+  pickerId: number,
+  request: PauseRequest,
+): Promise<void> {
+  await withTransaction(pool, async (client) => {
+    const order = await lockPickerOrder(client, pickerId, request.orderId);
+    assertTransition(order, 'paused', 'picker');
+
+    const progress = await client.query<{ pickedUnits: number; totalUnits: number }>(
+      `SELECT sum(picked_quantity)::int AS "pickedUnits", sum(quantity)::int AS "totalUnits"
+       FROM order_items WHERE order_id = $1`,
+      [order.id],
+    );
+    await client.query(
+      `UPDATE orders SET status = 'paused', picker_id = NULL, assigned_at = NULL WHERE id = $1`,
+      [order.id],
+    );
+    await recordOrderEvent(client, {
+      orderId: order.id,
+      userId: pickerId,
+      pickerId,
+      type: 'paused',
+      pause: {
+        reason: request.reason,
+        comment: request.comment ?? null,
+        ...progress.rows[0]!,
+      },
+    });
   });
 }
 

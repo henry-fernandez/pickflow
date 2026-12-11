@@ -6,8 +6,9 @@ import { createTestPool } from '../testing/testDatabase.ts';
 import { loginAs, startTestServer } from '../testing/testServer.ts';
 
 const DEMO_PASSWORD = 'clave-demo';
-// Ids que crea el seed: picker1 es el usuario 2.
+// Ids que crea el seed: picker1 es el usuario 2 y picker2, el 3.
 const PICKER_1 = 2;
+const PICKER_2 = 3;
 const ORDER_ID = 1;
 
 const pool = createTestPool();
@@ -46,6 +47,9 @@ const confirm = (orderId = ORDER_ID) =>
   request(pickerCookie, 'POST', '/api/picker/order/confirm', { orderId });
 const close = (orderId = ORDER_ID) =>
   request(pickerCookie, 'POST', '/api/picker/order/close', { orderId });
+const pause = (body: object = { orderId: ORDER_ID, reason: 'pre_picking' }) =>
+  request(pickerCookie, 'POST', '/api/picker/order/pause', body);
+
 // Por defecto, el picker veía 0 unidades recogidas, como al empezar.
 const setPicked = (itemId: number, pickedQuantity: number, previousPickedQuantity = 0) =>
   request(pickerCookie, 'PUT', `/api/picker/order/items/${itemId}`, {
@@ -221,5 +225,102 @@ describe('POST /api/picker/order/close', () => {
     await close();
     // Sin pedido activo, el producto ya no pertenece a "su" pedido.
     expect((await setPicked(items[0]!.id, 0)).status).toBe(404);
+  });
+});
+
+describe('POST /api/picker/order/pause', () => {
+  it('conserva lo recogido, libera al picker y registra motivo y avance', async () => {
+    await confirm();
+    const [firstItem] = await getItems();
+    await setPicked(firstItem!.id, 1);
+
+    const response = await pause({ orderId: ORDER_ID, reason: 'other', comment: ' Sin pan ' });
+    expect(response.status).toBe(204);
+    expect(await getOrder()).toBeNull();
+
+    const order = await pool.query(
+      'SELECT status, picker_id AS "pickerId" FROM orders WHERE id = $1',
+      [ORDER_ID],
+    );
+    expect(order.rows[0]).toEqual({ status: 'paused', pickerId: null });
+
+    const item = await pool.query(
+      'SELECT picked_quantity AS "pickedQuantity" FROM order_items WHERE id = $1',
+      [firstItem!.id],
+    );
+    expect(item.rows[0]).toEqual({ pickedQuantity: 1 });
+
+    const totals = await pool.query<{ totalUnits: number }>(
+      'SELECT sum(quantity)::int AS "totalUnits" FROM order_items WHERE order_id = $1',
+      [ORDER_ID],
+    );
+    const event = await pool.query(
+      `SELECT user_id AS "userId", picker_id AS "pickerId", pause_reason AS "pauseReason",
+              pause_comment AS "pauseComment", picked_units AS "pickedUnits",
+              total_units AS "totalUnits"
+       FROM order_events WHERE order_id = $1 AND type = 'paused'`,
+      [ORDER_ID],
+    );
+    expect(event.rows).toEqual([
+      {
+        userId: PICKER_1,
+        pickerId: PICKER_1,
+        pauseReason: 'other',
+        pauseComment: 'Sin pan',
+        pickedUnits: 1,
+        totalUnits: totals.rows[0]!.totalUnits,
+      },
+    ]);
+  });
+
+  it('responde 409 si el pedido todavía no se confirmó', async () => {
+    const response = await pause();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: 'El pedido está asignado y no puede pasar a pausado',
+    });
+  });
+
+  it('responde 409 si el pedido en pantalla ya no es el activo', async () => {
+    await confirm();
+    expect((await pause({ orderId: ORDER_ID + 1, reason: 'pre_picking' })).status).toBe(409);
+  });
+
+  it('responde 400 si el motivo no está en la lista', async () => {
+    await confirm();
+    expect((await pause({ orderId: ORDER_ID, reason: 'cansado' })).status).toBe(400);
+  });
+
+  it('un pedido pausado ya no acepta marcas del picker que lo pausó', async () => {
+    await confirm();
+    const [firstItem] = await getItems();
+    await pause();
+    expect((await setPicked(firstItem!.id, 1)).status).toBe(404);
+  });
+
+  it('otro picker lo reanuda desde donde quedó y lo cierra', async () => {
+    await confirm();
+    const items = await getItems();
+    await setPicked(items[0]!.id, items[0]!.quantity);
+    await pause();
+
+    const reassign = await request(
+      dispatcherCookie,
+      'POST',
+      `/api/dispatcher/orders/${ORDER_ID}/assign`,
+      { pickerId: PICKER_2 },
+    );
+    expect(reassign.status).toBe(204);
+
+    pickerCookie = await loginAs(server.baseUrl, 'picker2', DEMO_PASSWORD);
+    expect(await getOrder()).toMatchObject({ id: ORDER_ID, status: 'assigned' });
+    await confirm();
+    const resumedItems = await getItems();
+    expect(resumedItems[0]!.pickedQuantity).toBe(items[0]!.quantity);
+
+    for (const item of resumedItems.slice(1)) {
+      await setPicked(item.id, item.quantity);
+    }
+    expect((await close()).status).toBe(204);
   });
 });

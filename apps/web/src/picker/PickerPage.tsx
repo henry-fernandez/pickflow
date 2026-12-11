@@ -1,6 +1,6 @@
 // Pantalla del picker (REQUISITOS 6): espera un pedido, lo confirma, marca las unidades por
-// sección y lo cierra. Se usa en el celular, con una mano (REQUISITOS 9).
-import type { PickerOrderItem } from '@pickflow/shared';
+// sección y lo cierra o lo pausa (REQUISITOS 6.2). Se usa en el celular, con una mano (REQUISITOS 9).
+import type { PauseReason, PickerOrderItem } from '@pickflow/shared';
 import { useState } from 'react';
 import { ApiError, apiRequest } from '../api.ts';
 import { AppHeader } from '../components/AppHeader.tsx';
@@ -16,19 +16,22 @@ import { usePickerOrder } from './usePickerOrder.ts';
 const SAVE_UNKNOWN_MESSAGE =
   'Sin conexión: no se sabe si se guardó la marca. Revisa la cantidad antes de volver a marcar.';
 
+/** Último pedido que el picker soltó, para confirmarle qué pasó mientras espera otro. */
+type ReleasedOrder = { id: number; outcome: 'cerrado' | 'pausado' };
+
 export function PickerPage() {
   const { order, isLoaded, loadError, refresh, showPickedQuantity } = usePickerOrder();
   const now = useNow();
   const [actionError, setActionError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [savingItemIds, setSavingItemIds] = useState<ReadonlySet<number>>(new Set());
-  const [closedOrderId, setClosedOrderId] = useState<number | null>(null);
+  const [releasedOrder, setReleasedOrder] = useState<ReleasedOrder | null>(null);
 
-  // El aviso "Pedido cerrado" deja de valer cuando llega otro pedido. Se compara el id porque, justo
-  // después de cerrar, el pedido cerrado sigue en pantalla hasta que termina la recarga. React
-  // permite actualizar el estado durante el render cuando depende de datos que cambiaron.
-  if (order && closedOrderId !== null && order.id !== closedOrderId) {
-    setClosedOrderId(null);
+  // El aviso "Pedido cerrado" o "pausado" deja de valer cuando llega otro pedido. Se compara el id
+  // porque, justo después de soltarlo, el pedido sigue en pantalla hasta que termina la recarga.
+  // React permite actualizar el estado durante el render cuando depende de datos que cambiaron.
+  if (order && releasedOrder !== null && order.id !== releasedOrder.id) {
+    setReleasedOrder(null);
   }
 
   /** Ejecuta una acción y, salga bien o mal, recarga el pedido para mostrar el estado real. */
@@ -62,7 +65,18 @@ export function PickerPage() {
     const orderId = order.id;
     void runAction(async () => {
       await apiRequest('POST', '/api/picker/order/close', { orderId });
-      setClosedOrderId(orderId);
+      setReleasedOrder({ id: orderId, outcome: 'cerrado' });
+    });
+  }
+
+  function handlePause(reason: PauseReason, comment: string) {
+    if (!order) {
+      return;
+    }
+    const orderId = order.id;
+    void runAction(async () => {
+      await apiRequest('POST', '/api/picker/order/pause', { orderId, reason, comment });
+      setReleasedOrder({ id: orderId, outcome: 'pausado' });
     });
   }
 
@@ -98,7 +112,7 @@ export function PickerPage() {
       return loadError ? null : <p className="page-message">Cargando tu pedido…</p>;
     }
     if (!order) {
-      return <WaitingForOrder closedOrderId={closedOrderId} />;
+      return <WaitingForOrder releasedOrder={releasedOrder} />;
     }
     if (order.status === 'assigned') {
       return <AssignedOrder order={order} isBusy={isBusy} onConfirm={handleConfirm} />;
@@ -109,6 +123,7 @@ export function PickerPage() {
         savingItemIds={savingItemIds}
         isBusy={isBusy}
         onChangeQuantity={(item, quantity) => void changePickedQuantity(item, quantity)}
+        onPause={handlePause}
         onClose={handleClose}
       />
     );
@@ -137,12 +152,12 @@ export function PickerPage() {
   );
 }
 
-function WaitingForOrder({ closedOrderId }: { closedOrderId: number | null }) {
+function WaitingForOrder({ releasedOrder }: { releasedOrder: ReleasedOrder | null }) {
   return (
     <section className={styles.card}>
-      {closedOrderId !== null && (
+      {releasedOrder !== null && (
         <p className={styles.success} role="status">
-          Pedido #{closedOrderId} cerrado.
+          Pedido #{releasedOrder.id} {releasedOrder.outcome}.
         </p>
       )}
       <h1 className={styles.cardTitle}>No tienes un pedido asignado</h1>

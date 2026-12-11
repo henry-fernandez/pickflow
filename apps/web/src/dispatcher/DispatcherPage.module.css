@@ -145,3 +145,27 @@
 .pickerName {
   font-weight: 600;
 }
+
+/* Pedido pausado en la lista de pendientes (REQUISITOS 6.2): motivo y quién lo pausó. */
+.pauseInfo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.pausedBadge {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.pauseDetail {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}

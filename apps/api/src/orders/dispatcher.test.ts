@@ -172,6 +172,84 @@ describe('POST /orders/:id/assign', () => {
   });
 });
 
+/** Asigna el pedido a picker1, que lo confirma, marca una unidad y lo pausa (REQUISITOS 6.2). */
+async function pauseAsPicker1(orderId: number): Promise<void> {
+  await post(`/orders/${orderId}/assign`, { pickerId: PICKER_1, confirmEarlierWindow: true });
+  const pickerCookie = await loginAs(server.baseUrl, 'picker1', DEMO_PASSWORD);
+  const pickerRequest = (method: string, path: string, body: object) =>
+    fetch(`${server.baseUrl}/api/picker${path}`, {
+      method,
+      headers: { Cookie: pickerCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  await pickerRequest('POST', '/order/confirm', { orderId });
+  const item = await pool.query<{ id: number }>(
+    'SELECT id FROM order_items WHERE order_id = $1 ORDER BY id LIMIT 1',
+    [orderId],
+  );
+  await pickerRequest('PUT', `/order/items/${item.rows[0]!.id}`, {
+    previousPickedQuantity: 0,
+    pickedQuantity: 1,
+  });
+  const response = await pickerRequest('POST', '/order/pause', {
+    orderId,
+    reason: 'waiting_perishables',
+    comment: 'Vuelve mañana',
+  });
+  expect(response.status).toBe(204);
+}
+
+describe('pedidos pausados', () => {
+  it('aparecen en pendientes con su motivo, quién lo pausó y su avance', async () => {
+    await pauseAsPicker1(1);
+    const orders = await getJson<PendingOrder[]>('/orders/pending');
+    expect(orders).toHaveLength(20);
+
+    const picker1 = await pool.query<{ displayName: string }>(
+      'SELECT display_name AS "displayName" FROM users WHERE id = $1',
+      [PICKER_1],
+    );
+    expect(orders.find((order) => order.id === 1)).toMatchObject({
+      status: 'paused',
+      pickedUnits: 1,
+      pause: {
+        reason: 'waiting_perishables',
+        comment: 'Vuelve mañana',
+        pickerName: picker1.rows[0]!.displayName,
+      },
+    });
+    expect(orders.find((order) => order.id === 2)).toMatchObject({
+      status: 'pending',
+      pickedUnits: 0,
+      pause: null,
+    });
+  });
+
+  it('el picker que pausó queda libre', async () => {
+    await pauseAsPicker1(1);
+    const pickers = await getJson<PickerSummary[]>('/pickers');
+    expect(pickers.find((picker) => picker.id === PICKER_1)!.activeOrder).toBeNull();
+  });
+
+  it('se reanuda asignándolo de nuevo', async () => {
+    await pauseAsPicker1(1);
+    expect((await assign(1, PICKER_2)).status).toBe(204);
+    const pending = await getJson<PendingOrder[]>('/orders/pending');
+    expect(pending.some((order) => order.id === 1)).toBe(false);
+  });
+
+  // El seed reparte tres pedidos por ventana: 1 a 3 son de la primera y 4, de la segunda.
+  it('cuentan como pendientes para el aviso de ventanas anteriores', async () => {
+    await pauseAsPicker1(1);
+    await assign(2, PICKER_2);
+    await assign(3, 4);
+    const response = await assign(4, 5);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'EARLIER_WINDOW_PENDING' });
+  });
+});
+
 describe('POST /orders/:id/unassign', () => {
   it('devuelve el pedido a pendientes y libera al picker', async () => {
     await assign(1, PICKER_1);

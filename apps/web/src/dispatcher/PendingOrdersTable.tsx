@@ -1,8 +1,14 @@
-// Pedidos pendientes, ordenados por hora límite (REQUISITOS 5). En cada fila el asignador elige
-// un picker libre y asigna el pedido.
-import { formatStoreTime, type PendingOrder, type PickerSummary } from '@pickflow/shared';
+// Pedidos pendientes y pausados, ordenados por hora límite (REQUISITOS 5). En cada fila el
+// asignador elige un picker libre y asigna el pedido; con un pausado, eso lo reanuda (REQUISITOS 6.2).
+import {
+  formatStoreTime,
+  PAUSE_REASON_LABELS,
+  type PendingOrder,
+  type PickerSummary,
+} from '@pickflow/shared';
 import { useState } from 'react';
 import { Countdown } from '../components/Countdown.tsx';
+import { ProgressBar } from '../components/ProgressBar.tsx';
 import { formatWindow } from '../time.ts';
 import styles from './DispatcherPage.module.css';
 
@@ -35,6 +41,7 @@ export function PendingOrdersTable({
             <th>Hora límite</th>
             <th>Queda</th>
             <th>Productos</th>
+            <th>Avance</th>
             <th>Asignar a</th>
           </tr>
         </thead>
@@ -72,6 +79,17 @@ function PendingOrderRow({ order, freePickers, now, isBusy, onAssign }: PendingO
     <tr>
       <td>
         #{order.id} · {order.customerName}
+        {order.pause && (
+          <span className={styles.pauseInfo}>
+            <span className={styles.pausedBadge}>
+              Pausado · {PAUSE_REASON_LABELS[order.pause.reason]}
+            </span>
+            <span className={styles.pauseDetail}>
+              por {order.pause.pickerName}
+              {order.pause.comment && ` · «${order.pause.comment}»`}
+            </span>
+          </span>
+        )}
       </td>
       <td>{formatWindow(order.windowStart)}</td>
       <td>{formatStoreTime(new Date(order.closingDeadline))}</td>
@@ -81,6 +99,9 @@ function PendingOrderRow({ order, freePickers, now, isBusy, onAssign }: PendingO
       <td>
         {order.productCount}
         {order.isLarge && <span className={styles.largeBadge}>Grande</span>}
+      </td>
+      <td>
+        <ProgressBar done={order.pickedUnits} total={order.totalUnits} />
       </td>
       <td>
         <span className={styles.assignControls}>

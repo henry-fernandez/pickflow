@@ -182,10 +182,13 @@
   border-top: 1px solid var(--color-border);
 }
 
+/* flex-wrap: en celulares muy angostos, Cerrar pedido baja a su propia línea en vez de salirse de
+   la pantalla. */
 .actionRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .actionHint {
@@ -199,6 +202,15 @@
 
 .actionRow .actionButton {
   flex: 1;
+}
+
+/* Pausar es una acción secundaria: ocupa solo su ancho y deja el resto a Cerrar pedido. */
+.actionRow .pauseButton {
+  flex: none;
+}
+
+.actionButton {
+  white-space: nowrap;
 }
 
 .codeForm {
@@ -230,4 +242,72 @@
   color: var(--color-text);
   font: inherit;
   font-size: 1rem;
+}
+
+/* Diálogo para pausar el pedido (REQUISITOS 6.2). */
+.dialog {
+  width: min(100% - 24px, 480px);
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.reasonList {
+  margin: 16px 0 0;
+  padding: 0;
+  border: none;
+}
+
+.reasonList legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+/* Cada opción ocupa toda la fila y es alta, para tocarla con el pulgar. */
+.reasonOption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.reasonOption input {
+  width: 20px;
+  height: 20px;
+}
+
+.commentLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+  font-weight: 600;
+}
+
+/* 16 px como mínimo: con menos, el navegador del celular hace zoom al escribir. */
+.commentInput {
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.notice {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--color-warning);
+  background: var(--color-background);
 }

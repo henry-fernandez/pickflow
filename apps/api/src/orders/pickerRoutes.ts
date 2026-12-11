@@ -1,7 +1,8 @@
-// Rutas del picker, montadas en /api/picker: ver su pedido activo, confirmarlo, marcar unidades
-// y cerrarlo. Todas exigen el rol de picker y actúan solo sobre el pedido del propio picker.
+// Rutas del picker, montadas en /api/picker: ver su pedido activo, confirmarlo, marcar unidades,
+// pausarlo y cerrarlo. Todas exigen el rol de picker y actúan solo sobre el pedido del propio picker.
 import {
   idParamSchema,
+  pauseOrderSchema,
   pickerOrderActionSchema,
   updatePickedQuantitySchema,
 } from '@pickflow/shared';
@@ -10,7 +11,7 @@ import type pg from 'pg';
 import { requireRole } from '../auth/middleware.ts';
 import { parseInput } from '../httpErrors.ts';
 import { getActivePickerOrder } from './pickerQueries.ts';
-import { closeOrder, confirmOrder, updatePickedQuantity } from './picking.ts';
+import { closeOrder, confirmOrder, pauseOrder, updatePickedQuantity } from './picking.ts';
 
 export function createPickerRouter(pool: pg.Pool) {
   const router = express.Router();
@@ -31,6 +32,12 @@ export function createPickerRouter(pool: pg.Pool) {
     const itemId = parseInput(idParamSchema, req.params.itemId);
     const input = parseInput(updatePickedQuantitySchema, req.body);
     await updatePickedQuantity(pool, res.locals.user!.id, { itemId, ...input });
+    res.status(204).end();
+  });
+
+  router.post('/order/pause', async (req, res) => {
+    const input = parseInput(pauseOrderSchema, req.body);
+    await pauseOrder(pool, res.locals.user!.id, input);
     res.status(204).end();
   });
 

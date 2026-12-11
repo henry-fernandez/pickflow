@@ -1,6 +1,12 @@
 // Piezas comunes a todo cambio de estado de un pedido: bloquear la fila, validar la transición
 // y dejar constancia en el historial. Toda ruta que cambia un estado pasa por aquí (AGENTS 5).
-import { ORDER_STATUS_LABELS, canTransition, type OrderStatus, type Role } from '@pickflow/shared';
+import {
+  ORDER_STATUS_LABELS,
+  canTransition,
+  type OrderStatus,
+  type PauseReason,
+  type Role,
+} from '@pickflow/shared';
 import type pg from 'pg';
 import { HttpError } from '../httpErrors.ts';
 
@@ -40,12 +46,33 @@ type OrderEvent = {
   /** Picker al que afecta el cambio: el que recibe el pedido, el que lo pierde o el que lo arma. */
   pickerId: number;
   type: string;
+  /** Solo en las pausas: motivo, comentario y avance del pedido al pausar (REQUISITOS 6.2). */
+  pause?: PauseDetails;
+};
+
+export type PauseDetails = {
+  reason: PauseReason;
+  comment: string | null;
+  pickedUnits: number;
+  totalUnits: number;
 };
 
 /** Registra el cambio en el historial del pedido, con usuario y hora (REQUISITOS 6.1). */
 export async function recordOrderEvent(client: pg.PoolClient, event: OrderEvent): Promise<void> {
+  const { pause } = event;
   await client.query(
-    'INSERT INTO order_events (order_id, user_id, picker_id, type) VALUES ($1, $2, $3, $4)',
-    [event.orderId, event.userId, event.pickerId, event.type],
+    `INSERT INTO order_events
+       (order_id, user_id, picker_id, type, pause_reason, pause_comment, picked_units, total_units)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      event.orderId,
+      event.userId,
+      event.pickerId,
+      event.type,
+      pause?.reason ?? null,
+      pause?.comment ?? null,
+      pause?.pickedUnits ?? null,
+      pause?.totalUnits ?? null,
+    ],
   );
 }
