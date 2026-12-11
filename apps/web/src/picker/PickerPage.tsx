@@ -20,7 +20,8 @@ const SAVE_UNKNOWN_MESSAGE =
 type ReleasedOrder = { id: number; outcome: 'cerrado' | 'pausado' };
 
 export function PickerPage() {
-  const { order, isLoaded, loadError, refresh, showPickedQuantity } = usePickerOrder();
+  const { order, isLoaded, loadError, isConnectionLost, refresh, showPickedQuantity } =
+    usePickerOrder();
   const now = useNow();
   const [actionError, setActionError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -143,6 +144,11 @@ export function PickerPage() {
           {actionError && (
             <p className={styles.errorBanner} role="alert">
               {actionError}
+            </p>
+          )}
+          {isConnectionLost && (
+            <p className={styles.errorBanner} role="status">
+              Sin conexión en tiempo real. Reconectando…
             </p>
           )}
         </div>

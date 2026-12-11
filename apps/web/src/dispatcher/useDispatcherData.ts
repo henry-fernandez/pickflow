@@ -1,11 +1,11 @@
-// Datos del panel del asignador: pendientes, seguimiento y pickers.
-// Se vuelven a pedir cada pocos segundos; el tiempo real con Socket.IO llega en la etapa 2
-// (REQUISITOS 10).
+// Datos del panel del asignador: pendientes, seguimiento y pickers. Se vuelven a pedir cada vez
+// que la API avisa en tiempo real que cambió un pedido (REQUISITOS 9).
 import type { PendingOrder, PickerSummary, TrackedOrder } from '@pickflow/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ApiError, apiRequest } from '../api.ts';
-
-const REFRESH_INTERVAL_MS = 10_000;
+import { useOrdersChanged } from '../realtime.ts';
+import { usePollWhile } from '../usePollWhile.ts';
+import { useSerialRefresh } from '../useSerialRefresh.ts';
 
 export type DispatcherData = {
   pendingOrders: PendingOrder[];
@@ -26,52 +26,32 @@ async function fetchDispatcherData(): Promise<DispatcherData> {
 export function useDispatcherData() {
   const [data, setData] = useState<DispatcherData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // Número de la última petición enviada. Una respuesta solo se aplica si es de la última: así una
-  // actualización automática que estaba en curso no pisa la que se pidió después de asignar.
-  const latestRequestRef = useRef(0);
-
-  const refresh = useCallback(async () => {
-    latestRequestRef.current += 1;
-    const requestNumber = latestRequestRef.current;
+  const load = useCallback(async () => {
     try {
-      const newData = await fetchDispatcherData();
-      if (requestNumber === latestRequestRef.current) {
-        setData(newData);
-        setLoadError(null);
-      }
+      setData(await fetchDispatcherData());
+      setLoadError(null);
     } catch (error) {
       // Se conservan los últimos datos y se avisa: la próxima actualización puede funcionar.
-      if (requestNumber === latestRequestRef.current) {
-        setLoadError(
-          error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor',
-        );
-      }
+      setLoadError(
+        error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor',
+      );
     }
+    return true;
   }, []);
+  // Las cargas van de a una, así una respuesta vieja nunca pisa una más nueva.
+  const refresh = useSerialRefresh(load);
 
+  // Primera carga, sin esperar a la conexión de tiempo real: si esta tardara o fallara, la pantalla
+  // igual muestra los datos. refresh solo actualiza el estado cuando responde la API.
   useEffect(() => {
-    let timerId: ReturnType<typeof setTimeout> | undefined;
-    let isStopped = false;
-
-    // La siguiente actualización se programa cuando termina la actual, no cada 10 segundos fijos.
-    // Así dos actualizaciones automáticas nunca se cruzan y una respuesta lenta no se descarta.
-    async function poll() {
-      await refresh();
-      if (!isStopped) {
-        timerId = setTimeout(() => void poll(), REFRESH_INTERVAL_MS);
-      }
-    }
-
-    // La regla avisa de un setState síncrono dentro del efecto; aquí no lo hay: refresh solo
-    // actualiza el estado después de que responde la API.
     // oxlint-disable-next-line react/set-state-in-effect
-    void poll();
-    return () => {
-      isStopped = true;
-      clearTimeout(timerId);
-    };
+    void refresh();
   }, [refresh]);
 
+  // Después se vuelven a pedir con cada aviso de la API y al reconectarse.
+  const { isConnectionLost } = useOrdersChanged(refresh);
+  usePollWhile(loadError !== null || isConnectionLost, refresh);
+
   // refresh también se usa después de asignar o desasignar, para ver el cambio sin esperar.
-  return { data, loadError, refresh };
+  return { data, loadError, isConnectionLost, refresh };
 }

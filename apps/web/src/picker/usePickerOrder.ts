@@ -1,79 +1,57 @@
-// Pedido activo del picker. Mientras espera un pedido, o espera confirmar uno, se vuelve a pedir
-// cada pocos segundos: el asignador puede asignarlo o quitárselo. El tiempo real con Socket.IO
-// llega en la etapa 2 (REQUISITOS 10).
+// Pedido activo del picker. Se vuelve a pedir cada vez que la API avisa en tiempo real que cambió
+// (REQUISITOS 9): por ejemplo, cuando el asignador le asigna un pedido o se lo quita.
 import type { PickerOrder } from '@pickflow/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, apiRequest } from '../api.ts';
+import { useOrdersChanged } from '../realtime.ts';
+import { usePollWhile } from '../usePollWhile.ts';
+import { useSerialRefresh } from '../useSerialRefresh.ts';
 import { withPickedQuantity } from './orderProgress.ts';
-
-const REFRESH_INTERVAL_MS = 10_000;
 
 export function usePickerOrder() {
   const [order, setOrder] = useState<PickerOrder | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // Solo se aplica la respuesta de la última petición, como en el panel del asignador: una
-  // actualización automática que estaba en curso no pisa la que se pidió después de una acción.
-  const latestRequestRef = useRef(0);
+  // Cambia cada vez que la pantalla muestra una cantidad nueva. Si cambió mientras una carga
+  // esperaba, esa carga pudo leer la cantidad anterior: se descarta y se vuelve a pedir.
+  const localChangeRef = useRef(0);
 
-  const refresh = useCallback(async () => {
-    latestRequestRef.current += 1;
-    const requestNumber = latestRequestRef.current;
+  const load = useCallback(async () => {
+    const localChangeAtStart = localChangeRef.current;
     try {
       const newOrder = await apiRequest<PickerOrder | null>('GET', '/api/picker/order');
-      if (requestNumber === latestRequestRef.current) {
-        setOrder(newOrder);
-        setIsLoaded(true);
-        setLoadError(null);
+      if (localChangeAtStart !== localChangeRef.current) {
+        return false;
       }
+      setOrder(newOrder);
+      setIsLoaded(true);
+      setLoadError(null);
     } catch (error) {
-      if (requestNumber === latestRequestRef.current) {
-        setLoadError(
-          error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor',
-        );
-      }
+      setLoadError(
+        error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor',
+      );
     }
+    return true;
   }, []);
+  // Las cargas van de a una, así una respuesta vieja nunca pisa una más nueva.
+  const refresh = useSerialRefresh(load);
 
+  // Primera carga, sin esperar a la conexión de tiempo real: si esta tardara o fallara, la pantalla
+  // igual muestra los datos. refresh solo actualiza el estado cuando responde la API.
   useEffect(() => {
-    // refresh solo actualiza el estado después de que responde la API, no de forma síncrona.
     // oxlint-disable-next-line react/set-state-in-effect
     void refresh();
   }, [refresh]);
 
-  // También se reintenta si la última carga falló, para que la pantalla se recupere sola al volver
-  // la conexión. En armado y sin errores no hace falta: el pedido solo lo cambia el propio picker.
-  const shouldRefresh =
-    !isLoaded || loadError !== null || order === null || order.status === 'assigned';
-
-  useEffect(() => {
-    if (!shouldRefresh) {
-      return;
-    }
-    let timerId: ReturnType<typeof setTimeout> | undefined;
-    let isStopped = false;
-
-    // La siguiente actualización se programa cuando termina la actual, para que no se crucen.
-    function scheduleNextRefresh() {
-      timerId = setTimeout(async () => {
-        await refresh();
-        if (!isStopped) {
-          scheduleNextRefresh();
-        }
-      }, REFRESH_INTERVAL_MS);
-    }
-
-    scheduleNextRefresh();
-    return () => {
-      isStopped = true;
-      clearTimeout(timerId);
-    };
-  }, [shouldRefresh, refresh]);
+  // Después se vuelven a pedir con cada aviso de la API y al reconectarse.
+  const { isConnectionLost } = useOrdersChanged(refresh);
+  usePollWhile(loadError !== null || isConnectionLost, refresh);
 
   /** Cambia la cantidad recogida en pantalla, antes de que responda la API, para no hacer esperar. */
   const showPickedQuantity = useCallback((itemId: number, pickedQuantity: number) => {
+    localChangeRef.current += 1;
     setOrder((current) => current && withPickedQuantity(current, itemId, pickedQuantity));
   }, []);
 
-  return { order, isLoaded, loadError, refresh, showPickedQuantity };
+  return { order, isLoaded, loadError, isConnectionLost, refresh, showPickedQuantity };
 }

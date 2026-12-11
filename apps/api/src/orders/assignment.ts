@@ -48,13 +48,16 @@ export async function assignOrder(pool: pg.Pool, request: AssignOrderRequest): P
   }
 }
 
-/** Devuelve el pedido a pendiente. Solo antes de que el picker lo confirme (REQUISITOS 6.1). */
+/**
+ * Devuelve el pedido a pendiente. Solo antes de que el picker lo confirme (REQUISITOS 6.1).
+ * Devuelve el picker que lo tenía, para avisarle que ya no es suyo.
+ */
 export async function unassignOrder(
   pool: pg.Pool,
   orderId: number,
   dispatcherId: number,
-): Promise<void> {
-  await withTransaction(pool, async (client) => {
+): Promise<number> {
+  return withTransaction(pool, async (client) => {
     const order = await lockOrder(client, orderId);
     assertTransition(order, 'pending', 'dispatcher');
 
@@ -70,6 +73,7 @@ export async function unassignOrder(
       pickerId: order.pickerId!,
       type: 'unassigned',
     });
+    return order.pickerId!;
   });
 }
 

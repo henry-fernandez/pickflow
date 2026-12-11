@@ -3,6 +3,7 @@ export * from './apiTypes.ts';
 export * from './orderPause.ts';
 export * from './orders.ts';
 export * from './orderStatus.ts';
+export * from './realtime.ts';
 export * from './roles.ts';
 export * from './schemas.ts';
 export * from './timeWindow.ts';

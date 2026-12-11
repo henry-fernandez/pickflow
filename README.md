@@ -25,22 +25,22 @@ Ya están la pantalla del picker, el panel del asignador y la pausa de pedidos. 
 
 ## Stack
 
-TypeScript · React · Node.js (Express) · PostgreSQL · Vitest · Oxlint · Socket.IO (etapa 2)
+TypeScript · React · Node.js (Express) · PostgreSQL · Socket.IO · Vitest · Oxlint
 
 ### Librerías y decisiones
 
-| Elección                          | Para qué                                    | Por qué                                                                                                                                                          |
-| --------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pg` con SQL directo              | Acceso a PostgreSQL                         | Las consultas se leen tal como llegan a la base, sin un ORM que aprender. Las migraciones son archivos `.sql` que aplica un script propio.                       |
-| Zod                               | Validar lo que llega a la API               | Un mismo esquema valida en la API y describe los tipos en el frontend (`packages/shared`).                                                                       |
-| `cookie-parser`                   | Leer la cookie de sesión                    | Es el middleware estándar de Express para cookies.                                                                                                               |
-| Sesiones en PostgreSQL y `scrypt` | Inicio de sesión                            | La cookie solo lleva un token aleatorio; en la base se guarda su hash. Las contraseñas se protegen con `scrypt` de `node:crypto`, sin dependencias.              |
-| `react-router`                    | Una ruta por pantalla y redirección por rol | Es la librería de rutas más usada en React.                                                                                                                      |
-| CSS Modules                       | Estilos                                     | Vienen con Vite: cada componente tiene sus estilos sin choques de nombres y sin otra librería.                                                                   |
-| Actualización cada 10 s           | Ver cambios de otros usuarios               | Suficiente para la etapa 1. El tiempo real con Socket.IO llega en la etapa 2, junto con las notificaciones.                                                      |
-| Oxlint y Prettier                 | Revisión y formato del código               | Oxlint es rápido y ya soporta TypeScript 7.                                                                                                                      |
-| GitHub Actions                    | Integración continua                        | En cada push a `main` y en cada pull request se ejecutan los tipos, las pruebas (con una base PostgreSQL real), el linter y el formato.                          |
-| Render y Neon                     | Despliegue                                  | Ambos tienen plan gratuito sin tarjeta. Render corre un servidor Node permanente (necesario para Socket.IO en la etapa 2) y Neon da un PostgreSQL que no caduca. |
+| Elección                                     | Para qué                                    | Por qué                                                                                                                                                                                                                                                                 |
+| -------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pg` con SQL directo                         | Acceso a PostgreSQL                         | Las consultas se leen tal como llegan a la base, sin un ORM que aprender. Las migraciones son archivos `.sql` que aplica un script propio.                                                                                                                              |
+| Zod                                          | Validar lo que llega a la API               | Un mismo esquema valida en la API y describe los tipos en el frontend (`packages/shared`).                                                                                                                                                                              |
+| `cookie-parser`                              | Leer la cookie de sesión                    | Es el middleware estándar de Express para cookies.                                                                                                                                                                                                                      |
+| Sesiones en PostgreSQL y `scrypt`            | Inicio de sesión                            | La cookie solo lleva un token aleatorio; en la base se guarda su hash. Las contraseñas se protegen con `scrypt` de `node:crypto`, sin dependencias.                                                                                                                     |
+| `react-router`                               | Una ruta por pantalla y redirección por rol | Es la librería de rutas más usada en React.                                                                                                                                                                                                                             |
+| CSS Modules                                  | Estilos                                     | Vienen con Vite: cada componente tiene sus estilos sin choques de nombres y sin otra librería.                                                                                                                                                                          |
+| Socket.IO (`socket.io` y `socket.io-client`) | Tiempo real                                 | La API solo avisa "cambiaron los pedidos" y cada pantalla vuelve a pedir sus datos a la API REST. Así los datos y los permisos viven en un solo lugar, y al reconectarse no se pierde ningún cambio. Socket.IO reconecta solo y agrupa a los usuarios en salas por rol. |
+| Oxlint y Prettier                            | Revisión y formato del código               | Oxlint es rápido y ya soporta TypeScript 7.                                                                                                                                                                                                                             |
+| GitHub Actions                               | Integración continua                        | En cada push a `main` y en cada pull request se ejecutan los tipos, las pruebas (con una base PostgreSQL real), el linter y el formato.                                                                                                                                 |
+| Render y Neon                                | Despliegue                                  | Ambos tienen plan gratuito sin tarjeta. Render corre un servidor Node permanente (necesario para las conexiones de Socket.IO) y Neon da un PostgreSQL que no caduca.                                                                                                    |
 
 La tienda trabaja en la zona horaria America/Lima: las horas se guardan en UTC y se muestran en hora de la tienda.
 
@@ -74,7 +74,7 @@ Para probar el flujo completo:
 1. Entra como `asignador` en una ventana y asigna un pedido a un picker.
 2. Entra como ese picker en una ventana privada o en otro navegador (una ventana normal comparte la sesión del asignador), con la vista de celular de las herramientas de desarrollo.
 3. Confirma el pedido, marca algunas unidades y recarga la página: el progreso sigue ahí.
-4. Marca todas las unidades (el pedido solo se cierra completo) y ciérralo: en unos segundos el asignador lo ve cerrado, a tiempo o quemado.
+4. Marca todas las unidades (el pedido solo se cierra completo) y ciérralo: el asignador lo ve cerrado al instante, a tiempo o quemado.
 5. Para probar la pausa, en otro pedido marca algunas unidades y toca **Pausar**: el pedido vuelve a la lista del asignador con su motivo y su avance, y cualquier picker puede continuarlo.
 
 | Comando                       | Qué hace                                                  |

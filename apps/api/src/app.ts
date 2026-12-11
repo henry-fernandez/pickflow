@@ -11,9 +11,11 @@ import { createPickerRouter } from './orders/pickerRoutes.ts';
 import { loadSessionUser } from './auth/middleware.ts';
 import { isDatabaseUp } from './db/health.ts';
 import { HttpError } from './httpErrors.ts';
+import { silentNotifier, type OrderNotifier } from './realtime.ts';
 
-// La base de datos se recibe como parámetro: las pruebas pasan la base de pruebas.
-export function createApp(pool: pg.Pool) {
+// La base de datos se recibe como parámetro: las pruebas pasan la base de pruebas. El notificador
+// avisa en tiempo real de los cambios; las pruebas que no lo necesitan usan uno que no avisa a nadie.
+export function createApp(pool: pg.Pool, notifier: OrderNotifier = silentNotifier) {
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
@@ -27,8 +29,8 @@ export function createApp(pool: pg.Pool) {
   });
 
   app.use('/api/auth', createAuthRouter(pool));
-  app.use('/api/dispatcher', createDispatcherRouter(pool));
-  app.use('/api/picker', createPickerRouter(pool));
+  app.use('/api/dispatcher', createDispatcherRouter(pool, notifier));
+  app.use('/api/picker', createPickerRouter(pool, notifier));
 
   // Una ruta /api desconocida responde JSON, como el resto de la API, y no la página de la web.
   app.use('/api', (_req, res) => {

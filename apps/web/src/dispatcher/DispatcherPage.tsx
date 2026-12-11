@@ -34,7 +34,7 @@ async function assignWithWarning(orderId: number, pickerId: number) {
 }
 
 export function DispatcherPage() {
-  const { data, loadError, refresh } = useDispatcherData();
+  const { data, loadError, isConnectionLost, refresh } = useDispatcherData();
   const now = useNow();
   const [actionError, setActionError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -68,6 +68,11 @@ export function DispatcherPage() {
         {loadError && (
           <p className={styles.errorBanner} role="alert">
             {loadError}. Se reintentará en unos segundos.
+          </p>
+        )}
+        {isConnectionLost && (
+          <p className={styles.errorBanner} role="status">
+            Sin conexión en tiempo real. Reconectando…
           </p>
         )}
         {actionError && (

@@ -1,14 +1,15 @@
 // Rutas del asignador, montadas en /api/dispatcher: consultar pedidos y pickers, y asignar o
-// desasignar pedidos. Todas exigen el rol de asignador.
+// desasignar pedidos. Todas exigen el rol de asignador. Tras cada cambio se avisa en tiempo real.
 import { assignOrderSchema, idParamSchema } from '@pickflow/shared';
 import express from 'express';
 import type pg from 'pg';
 import { requireRole } from '../auth/middleware.ts';
 import { parseInput } from '../httpErrors.ts';
+import type { OrderNotifier } from '../realtime.ts';
 import { assignOrder, unassignOrder } from './assignment.ts';
 import { listPendingOrders, listPickers, listTrackedOrders } from './dispatcherQueries.ts';
 
-export function createDispatcherRouter(pool: pg.Pool) {
+export function createDispatcherRouter(pool: pg.Pool, notifier: OrderNotifier) {
   const router = express.Router();
   router.use(requireRole('dispatcher'));
 
@@ -33,12 +34,15 @@ export function createDispatcherRouter(pool: pg.Pool) {
       dispatcherId: res.locals.user!.id,
       confirmEarlierWindow: input.confirmEarlierWindow,
     });
+    // Se avisa después de guardar: quien vuelva a pedir los datos ya ve el cambio.
+    notifier.ordersChanged([input.pickerId]);
     res.status(204).end();
   });
 
   router.post('/orders/:orderId/unassign', async (req, res) => {
     const orderId = parseInput(idParamSchema, req.params.orderId);
-    await unassignOrder(pool, orderId, res.locals.user!.id);
+    const previousPickerId = await unassignOrder(pool, orderId, res.locals.user!.id);
+    notifier.ordersChanged([previousPickerId]);
     res.status(204).end();
   });
 
