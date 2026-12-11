@@ -76,7 +76,7 @@ Un producto está resuelto cuando se recogieron todas sus unidades o cuando su f
 | En armado | `picking`  | Cerrado                                                      | Picker               |
 | Cerrado   | `closed`   | —                                                            | —                    |
 
-El estado cancelado llega con el flujo de faltantes, cuando el cliente cancela todo el pedido (sección 7.4). Cada cambio de estado queda en el historial del pedido con usuario y hora.
+El estado cancelado llega con el flujo de faltantes, cuando el cliente cancela todo el pedido (sección 7.4). Cada cambio de estado queda en el historial del pedido con usuario, hora y el picker afectado: el que recibe el pedido, el que lo pierde al desasignarse o el que lo arma.
 
 ## 7. Flujo de faltantes
 
