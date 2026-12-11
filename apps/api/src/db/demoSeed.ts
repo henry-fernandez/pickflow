@@ -1,6 +1,7 @@
 // Reinicia la base con datos de demostración: usuarios, catálogo y pedidos pendientes del día.
 import {
   FIRST_WINDOW_HOUR,
+  LARGE_ORDER_MIN_PRODUCTS,
   LAST_WINDOW_HOUR,
   getClosingDeadline,
   getStoreDate,
@@ -116,9 +117,11 @@ async function insertOrderItems(
   orderId: number,
   productIds: number[],
 ): Promise<void> {
-  // Algunos pedidos son grandes (30 productos o más) para que la marca de pedido grande se vea.
+  // Algunos pedidos son grandes (REQUISITOS 4) para que la marca de pedido grande se vea.
   const productCount =
-    Math.random() < LARGE_ORDER_PROBABILITY ? randomInteger(30, 40) : randomInteger(5, 25);
+    Math.random() < LARGE_ORDER_PROBABILITY
+      ? randomInteger(LARGE_ORDER_MIN_PRODUCTS, 40)
+      : randomInteger(5, 25);
 
   for (const productId of pickRandomItems(productIds, productCount)) {
     // La mayoría de los productos se piden de a una unidad.

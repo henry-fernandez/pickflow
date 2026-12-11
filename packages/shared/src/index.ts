@@ -1,3 +1,6 @@
 // Tipos y reglas del negocio que comparten el frontend y la API.
+export * from './orders.ts';
+export * from './orderStatus.ts';
 export * from './roles.ts';
+export * from './schemas.ts';
 export * from './timeWindow.ts';

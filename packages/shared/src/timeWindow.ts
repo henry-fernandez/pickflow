@@ -27,6 +27,19 @@ export function getStoreDate(instant: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: STORE_TIME_ZONE }).format(instant);
 }
 
+// Se crea una sola vez: construir un formateador de Intl es relativamente costoso.
+const storeTimeFormatter = new Intl.DateTimeFormat('es-PE', {
+  timeZone: STORE_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** Hora de la tienda en formato HH:MM, sin importar la zona horaria del dispositivo. */
+export function formatStoreTime(instant: Date): string {
+  return storeTimeFormatter.format(instant);
+}
+
 /** Inicio de la ventana que empieza a la hora indicada (0–23) de una fecha de la tienda. */
 export function getWindowStart(storeDate: string, hour: number): Date {
   const paddedHour = String(hour).padStart(2, '0');
