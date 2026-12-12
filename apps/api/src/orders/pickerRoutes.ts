@@ -13,11 +13,11 @@ import express from 'express';
 import type pg from 'pg';
 import { requireRole } from '../auth/middleware.ts';
 import { parseInput } from '../httpErrors.ts';
-import type { OrderNotifier } from '../realtime.ts';
+import type { RealtimeNotifier } from '../realtime.ts';
 import { getActivePickerOrder } from './pickerQueries.ts';
 import { closeOrder, confirmOrder, pauseOrder, updatePickedQuantity } from './picking.ts';
 
-export function createPickerRouter(pool: pg.Pool, notifier: OrderNotifier) {
+export function createPickerRouter(pool: pg.Pool, notifier: RealtimeNotifier) {
   const router = express.Router();
   router.use(requireRole('picker'));
 

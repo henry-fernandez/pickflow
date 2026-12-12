@@ -9,7 +9,8 @@ export const SESSION_DURATION_MS = 12 * 60 * 60_000;
 
 const TOKEN_BYTES = 32;
 
-function hashToken(token: string): string {
+/** Hash del token: identifica la sesión sin guardar ni mostrar el token. */
+export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
@@ -29,14 +30,28 @@ export async function createSession(pool: pg.Pool, userId: number): Promise<stri
 
 /** Devuelve el usuario de una sesión vigente, o null si el token no existe o ya venció. */
 export async function findSessionUser(pool: pg.Pool, token: string): Promise<SessionUser | null> {
-  const result = await pool.query<SessionUser>(
-    `SELECT users.id, users.username, users.display_name AS "displayName", users.role
+  return (await findSession(pool, token))?.user ?? null;
+}
+
+/** Como findSessionUser, pero también devuelve cuándo vence la sesión. */
+export async function findSession(
+  pool: pg.Pool,
+  token: string,
+): Promise<{ user: SessionUser; expiresAt: Date } | null> {
+  const result = await pool.query<SessionUser & { expiresAt: Date }>(
+    `SELECT users.id, users.username, users.display_name AS "displayName", users.role,
+            sessions.expires_at AS "expiresAt"
      FROM sessions
      JOIN users ON users.id = sessions.user_id
      WHERE sessions.id = $1 AND sessions.expires_at > now()`,
     [hashToken(token)],
   );
-  return result.rows[0] ?? null;
+  const row = result.rows[0];
+  if (!row) {
+    return null;
+  }
+  const { expiresAt, ...user } = row;
+  return { user, expiresAt };
 }
 
 export async function deleteSession(pool: pg.Pool, token: string): Promise<void> {

@@ -1,15 +1,20 @@
-// Rutas del asignador, montadas en /api/dispatcher: consultar pedidos y pickers, y asignar o
-// desasignar pedidos. Todas exigen el rol de asignador. Tras cada cambio se avisa en tiempo real.
-import { assignOrderSchema, idParamSchema } from '@pickflow/shared';
+// Rutas del asignador, montadas en /api/dispatcher: consultar pedidos y pickers, y asignar,
+// desasignar o pausar pedidos. Todas exigen el rol de asignador. Tras cada cambio se avisa en tiempo real.
+import {
+  assignOrderSchema,
+  dispatcherPauseOrderSchema,
+  idParamSchema,
+  unassignOrderSchema,
+} from '@pickflow/shared';
 import express from 'express';
 import type pg from 'pg';
 import { requireRole } from '../auth/middleware.ts';
 import { parseInput } from '../httpErrors.ts';
-import type { OrderNotifier } from '../realtime.ts';
-import { assignOrder, unassignOrder } from './assignment.ts';
+import type { RealtimeNotifier } from '../realtime.ts';
+import { assignOrder, pauseOrderAsDispatcher, unassignOrder } from './assignment.ts';
 import { listPendingOrders, listPickers, listTrackedOrders } from './dispatcherQueries.ts';
 
-export function createDispatcherRouter(pool: pg.Pool, notifier: OrderNotifier) {
+export function createDispatcherRouter(pool: pg.Pool, notifier: RealtimeNotifier) {
   const router = express.Router();
   router.use(requireRole('dispatcher'));
 
@@ -41,7 +46,27 @@ export function createDispatcherRouter(pool: pg.Pool, notifier: OrderNotifier) {
 
   router.post('/orders/:orderId/unassign', async (req, res) => {
     const orderId = parseInput(idParamSchema, req.params.orderId);
-    const previousPickerId = await unassignOrder(pool, orderId, res.locals.user!.id);
+    const input = parseInput(unassignOrderSchema, req.body);
+    const previousPickerId = await unassignOrder(pool, {
+      orderId,
+      dispatcherId: res.locals.user!.id,
+      shownPickerId: input.pickerId,
+    });
+    notifier.ordersChanged([previousPickerId]);
+    res.status(204).end();
+  });
+
+  router.post('/orders/:orderId/pause', async (req, res) => {
+    const orderId = parseInput(idParamSchema, req.params.orderId);
+    const input = parseInput(dispatcherPauseOrderSchema, req.body);
+    const previousPickerId = await pauseOrderAsDispatcher(pool, {
+      orderId,
+      dispatcherId: res.locals.user!.id,
+      shownPickerId: input.pickerId,
+      reason: input.reason,
+      comment: input.comment,
+    });
+    // El picker recibe el aviso al instante: así nunca pierde un pedido sin saberlo (REQUISITOS 6.2).
     notifier.ordersChanged([previousPickerId]);
     res.status(204).end();
   });

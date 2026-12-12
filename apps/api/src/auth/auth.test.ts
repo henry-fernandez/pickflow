@@ -95,6 +95,26 @@ describe('POST /api/auth/logout', () => {
     expect(response.status).toBe(204);
     expect((await getMe(cookie)).status).toBe(401);
   });
+
+  // REQUISITOS 6.2: antes de salir, el picker pausa o cierra su pedido en armado.
+  it('no deja salir a un picker con un pedido en armado, y sí después de pausarlo', async () => {
+    const cookie = getSessionCookie(await login('picker4', DEMO_PASSWORD));
+    const logout = () =>
+      fetch(`${server.baseUrl}/api/auth/logout`, { method: 'POST', headers: { Cookie: cookie } });
+    await pool.query(
+      `UPDATE orders SET status = 'picking', picker_id = 5, assigned_at = now() WHERE id = 1`,
+    );
+
+    const blocked = await logout();
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toEqual({ error: 'Pausa o cierra tu pedido antes de salir' });
+    expect((await getMe(cookie)).status).toBe(200);
+
+    await pool.query(
+      `UPDATE orders SET status = 'paused', picker_id = NULL, assigned_at = NULL WHERE id = 1`,
+    );
+    expect((await logout()).status).toBe(204);
+  });
 });
 
 describe('requireRole', () => {

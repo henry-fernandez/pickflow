@@ -19,6 +19,13 @@ export const assignOrderSchema = z.object({
 });
 export type AssignOrderInput = z.infer<typeof assignOrderSchema>;
 
+// El asignador indica el picker que ve en pantalla. Si el pedido cambió de manos mientras tanto, la
+// API lo rechaza: así una pestaña desactualizada no le quita el pedido a otro picker.
+export const unassignOrderSchema = z.object({
+  pickerId: z.number().int().positive(),
+});
+export type UnassignOrderInput = z.infer<typeof unassignOrderSchema>;
+
 // El picker indica sobre qué pedido actúa (confirmar o cerrar): si el pedido activo ya no es el que
 // tiene en pantalla, la API lo rechaza y el picker revisa el pedido actual antes de seguir.
 export const pickerOrderActionSchema = z.object({
@@ -39,10 +46,9 @@ export type UpdatePickedQuantityInput = z.infer<typeof updatePickedQuantitySchem
 /** Largo máximo del comentario opcional al pausar un pedido. */
 export const PAUSE_COMMENT_MAX_LENGTH = 200;
 
-// Pausar un pedido (REQUISITOS 6.2). Como al confirmar o cerrar, se envía el pedido que el picker
-// tiene en pantalla. Un comentario vacío se guarda como "sin comentario".
-export const pauseOrderSchema = z.object({
-  orderId: z.number().int().positive(),
+// Motivo y comentario de una pausa (REQUISITOS 6.2). Un comentario vacío se guarda como "sin
+// comentario".
+const pauseDetailsSchema = z.object({
   reason: z.enum(PAUSE_REASONS, 'Elige el motivo de la pausa'),
   comment: z
     .string()
@@ -54,4 +60,15 @@ export const pauseOrderSchema = z.object({
     .optional()
     .transform((comment) => comment || undefined),
 });
+
+// El picker pausa su pedido. Como al confirmar o cerrar, envía el pedido que tiene en pantalla.
+export const pauseOrderSchema = pauseDetailsSchema.extend({
+  orderId: z.number().int().positive(),
+});
 export type PauseOrderInput = z.input<typeof pauseOrderSchema>;
+
+// El asignador pausa un pedido en armado. Como al desasignar, envía el picker que ve en pantalla.
+export const dispatcherPauseOrderSchema = pauseDetailsSchema.extend({
+  pickerId: z.number().int().positive(),
+});
+export type DispatcherPauseOrderInput = z.input<typeof dispatcherPauseOrderSchema>;

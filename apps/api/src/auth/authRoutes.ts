@@ -1,4 +1,5 @@
-// Rutas de inicio y cierre de sesión, y de consulta del usuario actual.
+// Rutas de inicio y cierre de sesión, y de consulta del usuario actual. Al cerrar sesión también se
+// cortan las conexiones de tiempo real de esa sesión.
 import { loginSchema, type SessionUser } from '@pickflow/shared';
 import express, { type CookieOptions } from 'express';
 import type pg from 'pg';
@@ -6,6 +7,8 @@ import { HttpError, parseInput } from '../httpErrors.ts';
 import { SESSION_COOKIE, requireLogin } from './middleware.ts';
 import { verifyPassword } from './password.ts';
 import { SESSION_DURATION_MS, createSession, deleteSession } from './sessions.ts';
+import { hasOrderInPicking } from '../orders/pickerQueries.ts';
+import type { RealtimeNotifier } from '../realtime.ts';
 import { findUserByUsername } from './users.ts';
 
 const sessionCookieOptions: CookieOptions = {
@@ -18,7 +21,7 @@ const sessionCookieOptions: CookieOptions = {
   path: '/',
 };
 
-export function createAuthRouter(pool: pg.Pool) {
+export function createAuthRouter(pool: pg.Pool, notifier: RealtimeNotifier) {
   const router = express.Router();
 
   router.post('/login', async (req, res) => {
@@ -42,9 +45,15 @@ export function createAuthRouter(pool: pg.Pool) {
   });
 
   router.post('/logout', async (req, res) => {
+    const user = res.locals.user;
+    // Así nunca queda un pedido en armado sin nadie que lo arme (REQUISITOS 6.2).
+    if (user?.role === 'picker' && (await hasOrderInPicking(pool, user.id))) {
+      throw new HttpError(409, 'Pausa o cierra tu pedido antes de salir');
+    }
     const token: unknown = req.cookies[SESSION_COOKIE];
     if (typeof token === 'string') {
       await deleteSession(pool, token);
+      notifier.sessionClosed(token);
     }
     res.clearCookie(SESSION_COOKIE, sessionCookieOptions);
     res.status(204).end();

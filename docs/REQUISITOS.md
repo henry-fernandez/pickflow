@@ -70,15 +70,15 @@ Un producto está resuelto cuando se recogieron todas sus unidades o cuando su f
 
 ### 6.1 Estados del pedido
 
-| Estado    | Código     | Puede pasar a                                                | Quién hace el cambio |
-| --------- | ---------- | ------------------------------------------------------------ | -------------------- |
-| Pendiente | `pending`  | Asignado                                                     | Asignador            |
-| Asignado  | `assigned` | En armado (el picker lo confirma) o Pendiente (se desasigna) | Picker o asignador   |
-| En armado | `picking`  | Cerrado o Pausado                                            | Picker               |
-| Pausado   | `paused`   | Asignado (al reasignarlo)                                    | Asignador            |
-| Cerrado   | `closed`   | —                                                            | —                    |
+| Estado    | Código     | Puede pasar a                                                                                   | Quién hace el cambio |
+| --------- | ---------- | ----------------------------------------------------------------------------------------------- | -------------------- |
+| Pendiente | `pending`  | Asignado                                                                                        | Asignador            |
+| Asignado  | `assigned` | En armado (el picker lo confirma) o, al desasignarse, Pendiente o Pausado si venía de una pausa | Picker o asignador   |
+| En armado | `picking`  | Cerrado (picker) o Pausado (picker o asignador)                                                 | Picker o asignador   |
+| Pausado   | `paused`   | Asignado (al reasignarlo)                                                                       | Asignador            |
+| Cerrado   | `closed`   | —                                                                                               | —                    |
 
-El estado cancelado llega con el flujo de faltantes, cuando el cliente cancela todo el pedido (sección 7.4). Cada cambio de estado queda en el historial del pedido con usuario, hora y el picker afectado: el que recibe el pedido, el que lo pierde al desasignarse, el que lo arma o el que lo pausa. Al pausar se registran además el motivo y el avance en ese momento, así se sabe qué parte armó cada picker.
+El estado cancelado llega con el flujo de faltantes, cuando el cliente cancela todo el pedido (sección 7.4). Cada cambio de estado queda en el historial del pedido con usuario, hora y el picker afectado: el que recibe el pedido, el que lo pierde al desasignarse, el que lo arma o el que tenía el pedido al pausarse. Al pausar se registran además el motivo y el avance en ese momento, así se sabe qué parte armó cada picker.
 
 ### 6.2 Pausar un pedido
 
@@ -87,7 +87,9 @@ El picker puede pausar el pedido que está armando, por ejemplo cuando arma un d
 - Lo recogido se conserva: pausar no borra ninguna marca.
 - El picker queda libre para recibir otro pedido.
 - El pedido vuelve a la lista del asignador, marcado como pausado con su motivo y su avance. Para reanudarlo, el asignador lo asigna a cualquier picker, que continúa desde donde quedó.
-- Solo el picker puede pausar su pedido: así nunca pierde un pedido sin saberlo.
+- Si el asignador desasigna un pedido que venía de una pausa, antes de que el picker lo confirme, vuelve a pausado con su motivo y su avance.
+- El asignador también puede pausar un pedido en armado, por ejemplo si el picker se fue sin pausarlo. Elige un motivo de la misma lista y el picker recibe un aviso al instante, así nunca pierde un pedido sin saberlo.
+- El picker no puede cerrar sesión con un pedido en armado: antes debe pausarlo o cerrarlo.
 - Un faltante abierto sigue su curso aunque el pedido esté pausado.
 - Un pedido pausado que no se cierra antes de su hora límite queda quemado, como cualquier otro.
 

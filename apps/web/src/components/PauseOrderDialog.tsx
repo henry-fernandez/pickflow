@@ -1,6 +1,6 @@
-// Diálogo para pausar el pedido (REQUISITOS 6.2): el picker elige un motivo de la lista y puede
-// agregar un comentario. Se usa el elemento <dialog> del navegador, que ya resuelve el fondo
-// oscurecido, el foco y la tecla Escape sin otra librería.
+// Diálogo para pausar un pedido (REQUISITOS 6.2): se elige un motivo de la lista y se puede agregar
+// un comentario. Lo usan el picker, en su pedido, y el asignador, en el panel. Se usa el elemento
+// <dialog> del navegador, que ya resuelve el fondo oscurecido, el foco y la tecla Escape.
 import {
   PAUSE_COMMENT_MAX_LENGTH,
   PAUSE_REASON_LABELS,
@@ -8,15 +8,25 @@ import {
   type PauseReason,
 } from '@pickflow/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import styles from './PickerPage.module.css';
+import styles from './PauseOrderDialog.module.css';
 
 type PauseOrderDialogProps = {
   orderId: number;
+  /** Qué pasará al pausar, dicho a quien pausa. */
+  description: string;
+  /** Aviso destacado, por ejemplo la cadena de frío para el picker. */
+  notice?: string;
   onPause: (reason: PauseReason, comment: string) => void;
   onCancel: () => void;
 };
 
-export function PauseOrderDialog({ orderId, onPause, onCancel }: PauseOrderDialogProps) {
+export function PauseOrderDialog({
+  orderId,
+  description,
+  notice,
+  onPause,
+  onCancel,
+}: PauseOrderDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [reason, setReason] = useState<PauseReason | null>(null);
   const [comment, setComment] = useState('');
@@ -37,11 +47,8 @@ export function PauseOrderDialog({ orderId, onPause, onCancel }: PauseOrderDialo
     // onCancel lo dispara la tecla Escape o el botón Atrás del celular.
     <dialog ref={dialogRef} className={styles.dialog} onCancel={onCancel}>
       <form onSubmit={handleSubmit}>
-        <h2 className={styles.cardTitle}>Pausar pedido #{orderId}</h2>
-        <p className={styles.muted}>
-          Lo recogido se conserva y quedas libre para otro pedido. El asignador lo reasignará
-          después.
-        </p>
+        <h2 className={styles.title}>Pausar pedido #{orderId}</h2>
+        <p className={styles.description}>{description}</p>
 
         <fieldset className={styles.reasonList}>
           <legend>Motivo</legend>
@@ -70,11 +77,9 @@ export function PauseOrderDialog({ orderId, onPause, onCancel }: PauseOrderDialo
           />
         </label>
 
-        <p className={styles.notice}>
-          Si llevas productos congelados, cuida que no pierdan la cadena de frío durante la pausa.
-        </p>
+        {notice && <p className={styles.notice}>{notice}</p>}
 
-        <div className={styles.actionRow}>
+        <div className={styles.actions}>
           <button className={`button ${styles.actionButton}`} type="button" onClick={onCancel}>
             Cancelar
           </button>

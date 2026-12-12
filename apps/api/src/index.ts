@@ -4,11 +4,11 @@ import { createServer } from 'node:http';
 import { createApp } from './app.ts';
 import { config } from './config.ts';
 import { pool } from './db/pool.ts';
-import { attachRealtimeServer, createOrderNotifier, createRealtimeServer } from './realtime.ts';
+import { attachRealtimeServer, createRealtimeNotifier, createRealtimeServer } from './realtime.ts';
 
 // Express y Socket.IO comparten el mismo servidor HTTP: una sola URL y la misma cookie de sesión.
 const io = createRealtimeServer(pool);
-const server = createServer(createApp(pool, createOrderNotifier(io)));
+const server = createServer(createApp(pool, createRealtimeNotifier(io)));
 attachRealtimeServer(io, server);
 
 server.listen(config.port, () => {

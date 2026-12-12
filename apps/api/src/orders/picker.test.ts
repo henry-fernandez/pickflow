@@ -109,7 +109,9 @@ describe('POST /api/picker/order/confirm', () => {
   });
 
   it('responde 409 si el pedido en pantalla ya no es el asignado', async () => {
-    await request(dispatcherCookie, 'POST', `/api/dispatcher/orders/${ORDER_ID}/unassign`);
+    await request(dispatcherCookie, 'POST', `/api/dispatcher/orders/${ORDER_ID}/unassign`, {
+      pickerId: PICKER_1,
+    });
     await request(dispatcherCookie, 'POST', '/api/dispatcher/orders/2/assign', {
       pickerId: PICKER_1,
     });

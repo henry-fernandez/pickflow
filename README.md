@@ -2,7 +2,7 @@
 
 Aplicación web para coordinar el armado de pedidos online en un supermercado: el picker arma el pedido desde su celular, y cuando falta un producto, el caso pasa por el almacén, el experto y el cliente sin salir de la app.
 
-> **Estado:** etapa 1 terminada y desplegada en [pickflow-mru3.onrender.com](https://pickflow-mru3.onrender.com) (usuarios de demostración más abajo; la primera visita puede tardar cerca de un minuto). Etapa 2 en curso: ya se pueden pausar y reanudar pedidos. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
+> **Estado:** etapa 1 terminada y desplegada en [pickflow-mru3.onrender.com](https://pickflow-mru3.onrender.com) (usuarios de demostración más abajo; la primera visita puede tardar cerca de un minuto). Etapa 2 en curso: ya se pueden pausar y reanudar pedidos, y las pantallas se actualizan en tiempo real. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
 
 ## Por qué existe
 
@@ -16,7 +16,7 @@ PickFlow nace de esas observaciones.
 
 ## Qué hace
 
-Ya están la pantalla del picker, el panel del asignador y la pausa de pedidos. Los faltantes y el apoyo al experto llegan con el resto de la etapa 2.
+Ya están la pantalla del picker, el panel del asignador, la pausa de pedidos y el tiempo real. Los faltantes y el apoyo al experto llegan con el resto de la etapa 2.
 
 - **Picker:** pedido agrupado por secciones y en orden de recorrido, progreso que nunca se pierde y cuenta regresiva hasta la hora límite del pedido.
 - **Faltantes como casos con estados:** reporte, búsqueda en almacén, evaluación del experto, llamada al cliente y cierre, con notificaciones en tiempo real e historial completo.
@@ -38,6 +38,7 @@ TypeScript · React · Node.js (Express) · PostgreSQL · Socket.IO · Vitest ·
 | `react-router`                               | Una ruta por pantalla y redirección por rol | Es la librería de rutas más usada en React.                                                                                                                                                                                                                             |
 | CSS Modules                                  | Estilos                                     | Vienen con Vite: cada componente tiene sus estilos sin choques de nombres y sin otra librería.                                                                                                                                                                          |
 | Socket.IO (`socket.io` y `socket.io-client`) | Tiempo real                                 | La API solo avisa "cambiaron los pedidos" y cada pantalla vuelve a pedir sus datos a la API REST. Así los datos y los permisos viven en un solo lugar, y al reconectarse no se pierde ningún cambio. Socket.IO reconecta solo y agrupa a los usuarios en salas por rol. |
+| Un solo servidor de Socket.IO                | Límite conocido                             | Cada aviso llega a quienes están conectados al mismo servidor, y el plan gratuito de Render corre uno solo. Para usar varios servidores habría que agregar un adaptador de Socket.IO (con Redis o PostgreSQL) que reenvíe los avisos entre ellos; hoy no hace falta.    |
 | Oxlint y Prettier                            | Revisión y formato del código               | Oxlint es rápido y ya soporta TypeScript 7.                                                                                                                                                                                                                             |
 | GitHub Actions                               | Integración continua                        | En cada push a `main` y en cada pull request se ejecutan los tipos, las pruebas (con una base PostgreSQL real), el linter y el formato.                                                                                                                                 |
 | Render y Neon                                | Despliegue                                  | Ambos tienen plan gratuito sin tarjeta. Render corre un servidor Node permanente (necesario para las conexiones de Socket.IO) y Neon da un PostgreSQL que no caduca.                                                                                                    |
@@ -63,11 +64,11 @@ Antes del primer `pnpm db:up`, cambia la contraseña en `.env` (en `POSTGRES_PAS
 
 `pnpm db:seed` crea estos usuarios, todos con la contraseña de `DEMO_PASSWORD` en `.env` (por defecto, `demo1234`). También crea un catálogo de 8 secciones y 20 pedidos, tres por ventana horaria desde la primera cuya hora límite no pasó. Si quedan pocas ventanas, los pedidos que sobran van a la última; si ya pasaron todas las horas límite de hoy, se usan las ventanas de mañana. Conviene ejecutarlo justo antes de una demostración.
 
-| Usuario                                    | Rol         | Qué puede hacer hoy                                   |
-| ------------------------------------------ | ----------- | ----------------------------------------------------- |
-| `asignador`                                | Asignador   | Asignar y desasignar pedidos, y seguir su avance      |
-| `picker1`, `picker2`, `picker3`, `picker4` | Picker      | Confirmar, marcar unidades, pausar y cerrar su pedido |
-| `almacenero`, `experto`, `apoyo`           | Otros roles | Entran, pero sus pantallas llegan en la etapa 2       |
+| Usuario                                    | Rol         | Qué puede hacer hoy                                      |
+| ------------------------------------------ | ----------- | -------------------------------------------------------- |
+| `asignador`                                | Asignador   | Asignar, desasignar y pausar pedidos, y seguir su avance |
+| `picker1`, `picker2`, `picker3`, `picker4` | Picker      | Confirmar, marcar unidades, pausar y cerrar su pedido    |
+| `almacenero`, `experto`, `apoyo`           | Otros roles | Entran, pero sus pantallas llegan en la etapa 2          |
 
 Para probar el flujo completo:
 
@@ -75,7 +76,8 @@ Para probar el flujo completo:
 2. Entra como ese picker en una ventana privada o en otro navegador (una ventana normal comparte la sesión del asignador), con la vista de celular de las herramientas de desarrollo.
 3. Confirma el pedido, marca algunas unidades y recarga la página: el progreso sigue ahí.
 4. Marca todas las unidades (el pedido solo se cierra completo) y ciérralo: el asignador lo ve cerrado al instante, a tiempo o quemado.
-5. Para probar la pausa, en otro pedido marca algunas unidades y toca **Pausar**: el pedido vuelve a la lista del asignador con su motivo y su avance, y cualquier picker puede continuarlo.
+5. Para probar la pausa, en otro pedido marca algunas unidades y toca **Pausar**: el pedido vuelve a la lista del asignador con su motivo y su avance, y cualquier picker puede continuarlo. Con un pedido en armado, el picker no puede salir hasta pausarlo o cerrarlo.
+6. El asignador también puede pausar un pedido en armado desde **Seguimiento** (por ejemplo, si el picker se fue sin pausarlo): el picker ve el aviso al instante.
 
 | Comando                       | Qué hace                                                  |
 | ----------------------------- | --------------------------------------------------------- |
@@ -129,7 +131,7 @@ Notas:
 ## Etapas
 
 1. Pedido del picker: cuentas, asignación, lista por secciones y progreso persistente. **Terminada y desplegada.**
-2. Pausa de pedidos (**implementada**), flujo de faltantes con los cinco roles y tiempo real.
+2. Pausa de pedidos y tiempo real (**implementados**), y flujo de faltantes con los cinco roles.
 3. Escaneo de códigos de barras, buscador del catálogo y pedidos con apoyo.
 
 Los datos de demostración son ficticios.

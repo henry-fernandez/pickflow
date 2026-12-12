@@ -21,11 +21,14 @@ type OrderTransition = { from: OrderStatus; to: OrderStatus; role: Role };
 const ORDER_TRANSITIONS: readonly OrderTransition[] = [
   { from: 'pending', to: 'assigned', role: 'dispatcher' },
   { from: 'assigned', to: 'pending', role: 'dispatcher' },
+  // Desasignar un pedido que venía de una pausa lo devuelve a pausado (REQUISITOS 6.2).
+  { from: 'assigned', to: 'paused', role: 'dispatcher' },
   { from: 'assigned', to: 'picking', role: 'picker' },
   { from: 'picking', to: 'closed', role: 'picker' },
-  // Solo el picker pausa su pedido, para que nunca lo pierda sin saberlo; el asignador lo reanuda
-  // asignándolo a cualquier picker (REQUISITOS 6.2).
+  // El asignador también pausa, por ejemplo si el picker se fue sin pausar; el picker recibe un
+  // aviso al instante. El pedido se reanuda asignándolo a cualquier picker (REQUISITOS 6.2).
   { from: 'picking', to: 'paused', role: 'picker' },
+  { from: 'picking', to: 'paused', role: 'dispatcher' },
   { from: 'paused', to: 'assigned', role: 'dispatcher' },
 ];
 

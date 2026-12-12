@@ -1,5 +1,6 @@
 // Pantalla del picker (REQUISITOS 6): espera un pedido, lo confirma, marca las unidades por
-// sección y lo cierra o lo pausa (REQUISITOS 6.2). Se usa en el celular, con una mano (REQUISITOS 9).
+// sección y lo cierra o lo pausa (REQUISITOS 6.2). Si el asignador le pausa o le quita el pedido,
+// se le avisa. Se usa en el celular, con una mano (REQUISITOS 9).
 import type { PauseReason, PickerOrderItem } from '@pickflow/shared';
 import { useState } from 'react';
 import { ApiError, apiRequest } from '../api.ts';
@@ -10,14 +11,12 @@ import { OrderSummary } from './OrderSummary.tsx';
 import styles from './PickerPage.module.css';
 import { PickingOrder } from './PickingOrder.tsx';
 import { usePickerOrder } from './usePickerOrder.ts';
+import { useReleasedOrder, type ReleasedOrder } from './useReleasedOrder.ts';
 
 // Sin respuesta no se sabe si la API guardó la marca: el picker debe mirar la cantidad, que se
 // recarga desde la API, antes de volver a marcar. Pedirle "intenta de nuevo" podría duplicarla.
 const SAVE_UNKNOWN_MESSAGE =
   'Sin conexión: no se sabe si se guardó la marca. Revisa la cantidad antes de volver a marcar.';
-
-/** Último pedido que el picker soltó, para confirmarle qué pasó mientras espera otro. */
-type ReleasedOrder = { id: number; outcome: 'cerrado' | 'pausado' };
 
 export function PickerPage() {
   const { order, isLoaded, loadError, isConnectionLost, refresh, showPickedQuantity } =
@@ -26,14 +25,8 @@ export function PickerPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [savingItemIds, setSavingItemIds] = useState<ReadonlySet<number>>(new Set());
-  const [releasedOrder, setReleasedOrder] = useState<ReleasedOrder | null>(null);
-
-  // El aviso "Pedido cerrado" o "pausado" deja de valer cuando llega otro pedido. Se compara el id
-  // porque, justo después de soltarlo, el pedido sigue en pantalla hasta que termina la recarga.
-  // React permite actualizar el estado durante el render cuando depende de datos que cambiaron.
-  if (order && releasedOrder !== null && order.id !== releasedOrder.id) {
-    setReleasedOrder(null);
-  }
+  const { releasedOrder, startOwnRelease, finishOwnRelease, cancelOwnRelease } =
+    useReleasedOrder(order);
 
   /** Ejecuta una acción y, salga bien o mal, recarga el pedido para mostrar el estado real. */
   async function runAction(action: () => Promise<void>) {
@@ -64,9 +57,15 @@ export function PickerPage() {
       return;
     }
     const orderId = order.id;
+    startOwnRelease(orderId);
     void runAction(async () => {
-      await apiRequest('POST', '/api/picker/order/close', { orderId });
-      setReleasedOrder({ id: orderId, outcome: 'cerrado' });
+      try {
+        await apiRequest('POST', '/api/picker/order/close', { orderId });
+      } catch (error) {
+        cancelOwnRelease();
+        throw error;
+      }
+      finishOwnRelease(orderId, `Pedido #${orderId} cerrado.`);
     });
   }
 
@@ -75,9 +74,15 @@ export function PickerPage() {
       return;
     }
     const orderId = order.id;
+    startOwnRelease(orderId);
     void runAction(async () => {
-      await apiRequest('POST', '/api/picker/order/pause', { orderId, reason, comment });
-      setReleasedOrder({ id: orderId, outcome: 'pausado' });
+      try {
+        await apiRequest('POST', '/api/picker/order/pause', { orderId, reason, comment });
+      } catch (error) {
+        cancelOwnRelease();
+        throw error;
+      }
+      finishOwnRelease(orderId, `Pedido #${orderId} pausado.`);
     });
   }
 
@@ -136,6 +141,12 @@ export function PickerPage() {
       <main className={styles.page}>
         <div className={styles.stickyTop}>
           {order && <OrderSummary order={order} now={now} />}
+          {/* El aviso del pedido anterior se ve también sobre el siguiente, hasta confirmarlo. */}
+          {order && releasedOrder && (
+            <p className={styles.success} role="status">
+              {releasedOrder.message}
+            </p>
+          )}
           {loadError && (
             <p className={styles.errorBanner} role="alert">
               {loadError}. Se reintentará en unos segundos.
@@ -163,7 +174,7 @@ function WaitingForOrder({ releasedOrder }: { releasedOrder: ReleasedOrder | nul
     <section className={styles.card}>
       {releasedOrder !== null && (
         <p className={styles.success} role="status">
-          Pedido #{releasedOrder.id} {releasedOrder.outcome}.
+          {releasedOrder.message}
         </p>
       )}
       <h1 className={styles.cardTitle}>No tienes un pedido asignado</h1>

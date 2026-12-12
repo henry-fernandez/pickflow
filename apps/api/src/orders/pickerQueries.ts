@@ -93,3 +93,12 @@ function groupBySection(rows: (PickerOrderItem & { sectionName: string })[]): Pi
   }
   return sections;
 }
+
+/** Indica si el picker tiene un pedido en armado (no basta con que esté asignado). */
+export async function hasOrderInPicking(pool: pg.Pool, pickerId: number): Promise<boolean> {
+  const result = await pool.query(
+    `SELECT 1 FROM orders WHERE picker_id = $1 AND status = 'picking'`,
+    [pickerId],
+  );
+  return result.rows.length > 0;
+}

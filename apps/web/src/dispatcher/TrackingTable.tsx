@@ -1,5 +1,6 @@
 // Seguimiento de los pedidos con picker: asignados, en armado y cerrados hoy, con su avance y su
-// cuenta regresiva. Un pedido asignado se puede desasignar mientras el picker no lo confirme.
+// cuenta regresiva. Un pedido asignado se puede desasignar mientras el picker no lo confirme, y uno
+// en armado se puede pausar (REQUISITOS 6.1 y 6.2).
 import { ORDER_STATUS_LABELS, type TrackedOrder } from '@pickflow/shared';
 import { Countdown } from '../components/Countdown.tsx';
 import { ProgressBar } from '../components/ProgressBar.tsx';
@@ -11,9 +12,10 @@ type TrackingTableProps = {
   now: Date;
   isBusy: boolean;
   onUnassign: (order: TrackedOrder) => void;
+  onPause: (order: TrackedOrder) => void;
 };
 
-export function TrackingTable({ orders, now, isBusy, onUnassign }: TrackingTableProps) {
+export function TrackingTable({ orders, now, isBusy, onUnassign, onPause }: TrackingTableProps) {
   if (orders.length === 0) {
     return <p className={styles.empty}>Todavía no hay pedidos asignados hoy.</p>;
   }
@@ -61,6 +63,16 @@ export function TrackingTable({ orders, now, isBusy, onUnassign }: TrackingTable
                     onClick={() => onUnassign(order)}
                   >
                     Desasignar
+                  </button>
+                )}
+                {order.status === 'picking' && (
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => onPause(order)}
+                  >
+                    Pausar
                   </button>
                 )}
               </td>

@@ -85,7 +85,7 @@ function PendingOrderRow({ order, freePickers, now, isBusy, onAssign }: PendingO
               Pausado · {PAUSE_REASON_LABELS[order.pause.reason]}
             </span>
             <span className={styles.pauseDetail}>
-              por {order.pause.pickerName}
+              por {order.pause.pausedByName}
               {order.pause.comment && ` · «${order.pause.comment}»`}
             </span>
           </span>

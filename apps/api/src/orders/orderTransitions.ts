@@ -28,9 +28,19 @@ export async function lockOrder(client: pg.PoolClient, orderId: number): Promise
   return order;
 }
 
-/** Corta la petición con 409 si la tabla de REQUISITOS 6.1 no permite el cambio. */
-export function assertTransition(order: LockedOrder, nextStatus: OrderStatus, role: Role): void {
-  if (!canTransition(order.status, nextStatus, role)) {
+/**
+ * Corta la petición con 409 si la tabla de REQUISITOS 6.1 no permite el cambio. Si se indica
+ * `requiredStatus`, además exige que el pedido esté en ese estado: sirve cuando la tabla permite
+ * el cambio desde varios estados pero la acción solo tiene sentido desde uno.
+ */
+export function assertTransition(
+  order: LockedOrder,
+  nextStatus: OrderStatus,
+  role: Role,
+  requiredStatus?: OrderStatus,
+): void {
+  const isRequiredStatus = requiredStatus === undefined || order.status === requiredStatus;
+  if (!isRequiredStatus || !canTransition(order.status, nextStatus, role)) {
     // El mensaje llega a la pantalla, por eso usa los nombres en español y no los códigos.
     throw new HttpError(
       409,

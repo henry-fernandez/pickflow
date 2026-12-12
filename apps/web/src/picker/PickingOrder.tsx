@@ -3,9 +3,9 @@
 // (REQUISITOS 6.2) y cerrar.
 import type { PauseReason, PickerOrder, PickerOrderItem } from '@pickflow/shared';
 import { useState } from 'react';
+import { PauseOrderDialog } from '../components/PauseOrderDialog.tsx';
 import { countOrderUnits, countUnits } from './orderProgress.ts';
 import { OrderItemRow } from './OrderItemRow.tsx';
-import { PauseOrderDialog } from './PauseOrderDialog.tsx';
 import { ProductCodeForm } from './ProductCodeForm.tsx';
 import styles from './PickerPage.module.css';
 
@@ -93,6 +93,8 @@ export function PickingOrder({
       {isPauseDialogOpen && (
         <PauseOrderDialog
           orderId={order.id}
+          description="Lo recogido se conserva y quedas libre para otro pedido. El asignador lo reasignará después."
+          notice="Si llevas productos congelados, cuida que no pierdan la cadena de frío durante la pausa."
           onCancel={() => setIsPauseDialogOpen(false)}
           onPause={(reason, comment) => {
             setIsPauseDialogOpen(false);

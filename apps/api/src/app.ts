@@ -11,11 +11,11 @@ import { createPickerRouter } from './orders/pickerRoutes.ts';
 import { loadSessionUser } from './auth/middleware.ts';
 import { isDatabaseUp } from './db/health.ts';
 import { HttpError } from './httpErrors.ts';
-import { silentNotifier, type OrderNotifier } from './realtime.ts';
+import { silentNotifier, type RealtimeNotifier } from './realtime.ts';
 
 // La base de datos se recibe como parámetro: las pruebas pasan la base de pruebas. El notificador
 // avisa en tiempo real de los cambios; las pruebas que no lo necesitan usan uno que no avisa a nadie.
-export function createApp(pool: pg.Pool, notifier: OrderNotifier = silentNotifier) {
+export function createApp(pool: pg.Pool, notifier: RealtimeNotifier = silentNotifier) {
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
@@ -28,7 +28,7 @@ export function createApp(pool: pg.Pool, notifier: OrderNotifier = silentNotifie
     res.status(database ? 200 : 503).json({ api: 'ok', database: database ? 'ok' : 'unavailable' });
   });
 
-  app.use('/api/auth', createAuthRouter(pool));
+  app.use('/api/auth', createAuthRouter(pool, notifier));
   app.use('/api/dispatcher', createDispatcherRouter(pool, notifier));
   app.use('/api/picker', createPickerRouter(pool, notifier));
 

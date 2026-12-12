@@ -26,14 +26,15 @@ describe('canTransition', () => {
     expect(canTransition('picking', 'pending', 'dispatcher')).toBe(false);
   });
 
-  it('permite al picker pausar y al asignador reanudar asignando el pedido', () => {
+  it('permite pausar al picker y al asignador, y reanudar solo al asignador', () => {
     expect(canTransition('picking', 'paused', 'picker')).toBe(true);
+    expect(canTransition('picking', 'paused', 'dispatcher')).toBe(true);
     expect(canTransition('paused', 'assigned', 'dispatcher')).toBe(true);
+    expect(canTransition('paused', 'assigned', 'picker')).toBe(false);
   });
 
-  it('no permite al asignador pausar ni al picker reanudar', () => {
-    expect(canTransition('picking', 'paused', 'dispatcher')).toBe(false);
-    expect(canTransition('paused', 'assigned', 'picker')).toBe(false);
+  it('desasignar un pedido que venía de una pausa lo devuelve a pausado', () => {
+    expect(canTransition('assigned', 'paused', 'dispatcher')).toBe(true);
   });
 
   it('solo se pausa un pedido en armado', () => {

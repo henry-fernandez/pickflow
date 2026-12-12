@@ -24,7 +24,14 @@ export function useOrdersChanged(onChange: () => void): { isConnectionLost: bool
       setIsConnectionLost(false);
       onChange();
     });
-    socket.on('disconnect', () => setIsConnectionLost(true));
+    socket.on('disconnect', (reason) => {
+      setIsConnectionLost(true);
+      // El servidor corta la conexión cuando la sesión se cerró o venció, y no se reconecta solo.
+      // Al volver a pedir los datos, la API responde 401 y la app lleva al login.
+      if (reason === 'io server disconnect') {
+        onChange();
+      }
+    });
     socket.on('connect_error', () => {
       setIsConnectionLost(true);
       // socket.active es false cuando la API rechazó la conexión: entonces se reintenta a mano.

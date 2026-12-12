@@ -1,9 +1,15 @@
 // Panel del asignador (REQUISITOS 5): pickers libres y ocupados, pedidos pendientes para asignar
 // y seguimiento de los pedidos en curso. Se usa en una computadora.
-import { EARLIER_WINDOW_PENDING, type PendingOrder, type TrackedOrder } from '@pickflow/shared';
+import {
+  EARLIER_WINDOW_PENDING,
+  type PauseReason,
+  type PendingOrder,
+  type TrackedOrder,
+} from '@pickflow/shared';
 import { useState } from 'react';
 import { ApiError, apiRequest } from '../api.ts';
 import { AppHeader } from '../components/AppHeader.tsx';
+import { PauseOrderDialog } from '../components/PauseOrderDialog.tsx';
 import { useNow } from '../components/useNow.ts';
 import styles from './DispatcherPage.module.css';
 import { PendingOrdersTable } from './PendingOrdersTable.tsx';
@@ -38,6 +44,7 @@ export function DispatcherPage() {
   const now = useNow();
   const [actionError, setActionError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [orderToPause, setOrderToPause] = useState<TrackedOrder | null>(null);
 
   /** Ejecuta una acción y, salga bien o mal, recarga los datos para mostrar el estado real. */
   async function runAction(action: () => Promise<void>) {
@@ -57,8 +64,25 @@ export function DispatcherPage() {
     void runAction(() => assignWithWarning(order.id, pickerId));
   }
 
+  // Se envía el picker que muestra la pantalla: si el pedido cambió de manos mientras tanto, la API
+  // lo rechaza en vez de quitárselo a otro picker.
   function handleUnassign(order: TrackedOrder) {
-    void runAction(() => apiRequest('POST', `/api/dispatcher/orders/${order.id}/unassign`));
+    void runAction(() =>
+      apiRequest('POST', `/api/dispatcher/orders/${order.id}/unassign`, {
+        pickerId: order.pickerId,
+      }),
+    );
+  }
+
+  function handlePause(order: TrackedOrder, reason: PauseReason, comment: string) {
+    setOrderToPause(null);
+    void runAction(() =>
+      apiRequest('POST', `/api/dispatcher/orders/${order.id}/pause`, {
+        pickerId: order.pickerId,
+        reason,
+        comment,
+      }),
+    );
   }
 
   return (
@@ -99,6 +123,7 @@ export function DispatcherPage() {
                   now={now}
                   isBusy={isBusy}
                   onUnassign={handleUnassign}
+                  onPause={setOrderToPause}
                 />
               </section>
 
@@ -118,6 +143,15 @@ export function DispatcherPage() {
           </div>
         )}
       </main>
+
+      {orderToPause && (
+        <PauseOrderDialog
+          orderId={orderToPause.id}
+          description={`${orderToPause.pickerName} recibirá un aviso al instante. Lo recogido se conserva y el pedido vuelve a pendientes para reasignarlo.`}
+          onCancel={() => setOrderToPause(null)}
+          onPause={(reason, comment) => handlePause(orderToPause, reason, comment)}
+        />
+      )}
     </>
   );
 }

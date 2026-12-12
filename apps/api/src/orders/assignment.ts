@@ -1,9 +1,19 @@
-// Asignar y desasignar pedidos: las dos acciones del asignador que cambian el estado de un pedido.
-import { EARLIER_WINDOW_PENDING, hasEarlierPendingWindow } from '@pickflow/shared';
+// Acciones del asignador que cambian el estado de un pedido: asignar, desasignar y pausar.
+import {
+  EARLIER_WINDOW_PENDING,
+  hasEarlierPendingWindow,
+  type PauseReason,
+} from '@pickflow/shared';
 import pg from 'pg';
 import { withTransaction } from '../db/transaction.ts';
 import { HttpError } from '../httpErrors.ts';
-import { assertTransition, lockOrder, recordOrderEvent } from './orderTransitions.ts';
+import {
+  assertTransition,
+  lockOrder,
+  recordOrderEvent,
+  type LockedOrder,
+} from './orderTransitions.ts';
+import { savePause } from './pausing.ts';
 
 // Código de PostgreSQL para "se violó una restricción UNIQUE".
 const UNIQUE_VIOLATION = '23505';
@@ -49,32 +59,83 @@ export async function assignOrder(pool: pg.Pool, request: AssignOrderRequest): P
 }
 
 /**
- * Devuelve el pedido a pendiente. Solo antes de que el picker lo confirme (REQUISITOS 6.1).
- * Devuelve el picker que lo tenía, para avisarle que ya no es suyo.
+ * Quita el pedido al picker antes de que lo confirme (REQUISITOS 6.1). Vuelve a pendiente o, si
+ * venía de una pausa, a pausado con su motivo y su avance (REQUISITOS 6.2). `shownPickerId` es el
+ * picker que el asignador ve en pantalla. Devuelve el picker que lo tenía, para avisarle.
  */
 export async function unassignOrder(
   pool: pg.Pool,
-  orderId: number,
-  dispatcherId: number,
+  request: DispatcherOrderRequest,
 ): Promise<number> {
   return withTransaction(pool, async (client) => {
-    const order = await lockOrder(client, orderId);
-    assertTransition(order, 'pending', 'dispatcher');
+    const order = await lockOrder(client, request.orderId);
+    const nextStatus = (await wasPaused(client, order.id)) ? 'paused' : 'pending';
+    // Solo se desasigna antes de que el picker confirme; un pedido en armado se pausa, con motivo.
+    assertTransition(order, nextStatus, 'dispatcher', 'assigned');
+    const pickerId = assertShownPicker(order, request.shownPickerId);
 
     await client.query(
-      `UPDATE orders SET status = 'pending', picker_id = NULL, assigned_at = NULL WHERE id = $1`,
-      [orderId],
+      `UPDATE orders SET status = $2, picker_id = NULL, assigned_at = NULL WHERE id = $1`,
+      [order.id, nextStatus],
     );
-    // Se usa el picker leído al bloquear el pedido, porque el UPDATE de arriba ya lo borró de
-    // orders. Un pedido asignado siempre tiene picker (restricción picker_matches_status).
     await recordOrderEvent(client, {
-      orderId,
-      userId: dispatcherId,
-      pickerId: order.pickerId!,
+      orderId: order.id,
+      userId: request.dispatcherId,
+      pickerId,
       type: 'unassigned',
     });
-    return order.pickerId!;
+    return pickerId;
   });
+}
+
+/**
+ * El asignador pausa un pedido en armado, por ejemplo si el picker se fue sin pausarlo. El picker
+ * recibe un aviso al instante (REQUISITOS 6.2). Devuelve el picker que lo tenía, para avisarle.
+ */
+export async function pauseOrderAsDispatcher(
+  pool: pg.Pool,
+  request: DispatcherOrderRequest & { reason: PauseReason; comment?: string },
+): Promise<number> {
+  return withTransaction(pool, async (client) => {
+    const order = await lockOrder(client, request.orderId);
+    // La tabla también permite asignado → pausado, pero eso es desasignar un pedido que venía de
+    // una pausa. Pausar es solo para pedidos en armado (REQUISITOS 6.2).
+    assertTransition(order, 'paused', 'dispatcher', 'picking');
+    const pickerId = assertShownPicker(order, request.shownPickerId);
+    await savePause(client, order, {
+      userId: request.dispatcherId,
+      reason: request.reason,
+      comment: request.comment,
+    });
+    return pickerId;
+  });
+}
+
+type DispatcherOrderRequest = {
+  orderId: number;
+  dispatcherId: number;
+  /** Picker que el asignador ve en pantalla para ese pedido. */
+  shownPickerId: number;
+};
+
+/**
+ * Corta con 409 si el pedido ya no es del picker que el asignador ve en pantalla: otra persona lo
+ * cambió mientras tanto, y actuar le quitaría el pedido a otro picker. Devuelve el picker.
+ */
+function assertShownPicker(order: LockedOrder, shownPickerId: number): number {
+  if (order.pickerId !== shownPickerId) {
+    throw new HttpError(409, 'El pedido cambió mientras lo veías. Revisa el panel actualizado');
+  }
+  return shownPickerId;
+}
+
+/** Indica si el pedido estuvo pausado alguna vez: entonces conserva un motivo y un avance. */
+async function wasPaused(client: pg.PoolClient, orderId: number): Promise<boolean> {
+  const result = await client.query(
+    `SELECT 1 FROM order_events WHERE order_id = $1 AND type = 'paused' LIMIT 1`,
+    [orderId],
+  );
+  return result.rows.length > 0;
 }
 
 /**

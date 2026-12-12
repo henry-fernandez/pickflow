@@ -7,24 +7,32 @@ import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import type pg from 'pg';
 import { Server } from 'socket.io';
 import { SESSION_COOKIE } from './auth/middleware.ts';
-import { findSessionUser } from './auth/sessions.ts';
+import { findSession, hashToken } from './auth/sessions.ts';
 
-/** A quién avisar cuando cambia un pedido. */
-export type OrderNotifier = {
+/** Lo que la API le pide al tiempo real. */
+export type RealtimeNotifier = {
   /** Avisa a los asignadores y a los pickers indicados (los afectados por el cambio). */
   ordersChanged(pickerIds: number[]): void;
+  /** Corta las conexiones de una sesión que se cerró: sin sesión no hay avisos. */
+  sessionClosed(token: string): void;
 };
 
 /** No avisa a nadie. Lo usan las pruebas que no necesitan tiempo real. */
-export const silentNotifier: OrderNotifier = { ordersChanged: () => {} };
+export const silentNotifier: RealtimeNotifier = {
+  ordersChanged: () => {},
+  sessionClosed: () => {},
+};
 
 // Cada usuario entra a la sala de su rol; el picker, además, a la suya propia, porque cada picker
 // solo debe enterarse de los cambios de su pedido.
 const roleRoom = (role: string) => `role:${role}`;
 const pickerRoom = (pickerId: number) => `picker:${pickerId}`;
+// Las conexiones de una misma sesión (varias pestañas) comparten sala, para cortarlas juntas al
+// cerrar sesión. Se usa el hash del token y no el token, que es secreto.
+const sessionRoom = (token: string) => `session:${hashToken(token)}`;
 
-/** Lo que Socket.IO guarda de cada conexión: el usuario de la sesión. */
-type SocketData = { user: SessionUser };
+/** Lo que Socket.IO guarda de cada conexión: la sesión y su usuario. */
+type SocketData = { user: SessionUser; token: string; expiresAt: Date };
 
 // cookie-parser deja las cookies en la petición del handshake, igual que en Express.
 type RequestWithCookies = IncomingMessage & { cookies?: Record<string, string> };
@@ -40,12 +48,12 @@ export function createRealtimeServer(pool: pg.Pool): Server {
   io.use(async (socket, next) => {
     const token = (socket.request as RequestWithCookies).cookies?.[SESSION_COOKIE];
     try {
-      const user = typeof token === 'string' ? await findSessionUser(pool, token) : null;
-      if (!user) {
+      const session = typeof token === 'string' ? await findSession(pool, token) : null;
+      if (!session) {
         next(new Error('Inicia sesión para continuar'));
         return;
       }
-      socket.data.user = user;
+      socket.data = { user: session.user, token: token as string, expiresAt: session.expiresAt };
       next();
     } catch (error) {
       // Si la base no responde, se rechaza la conexión; el cliente reintenta solo.
@@ -55,11 +63,15 @@ export function createRealtimeServer(pool: pg.Pool): Server {
   });
 
   io.on('connection', (socket) => {
-    const { user } = socket.data;
+    const { user, token, expiresAt } = socket.data;
     void socket.join(roleRoom(user.role));
+    void socket.join(sessionRoom(token));
     if (user.role === 'picker') {
       void socket.join(pickerRoom(user.id));
     }
+    // Cuando la sesión vence, la conexión se corta, igual que la API deja de aceptar la cookie.
+    const expiryTimer = setTimeout(() => socket.disconnect(true), expiresAt.getTime() - Date.now());
+    socket.on('disconnect', () => clearTimeout(expiryTimer));
   });
 
   return io;
@@ -77,11 +89,14 @@ export function attachRealtimeServer(io: Server, httpServer: HttpServer): void {
   io.engine.use(cookieParser());
 }
 
-export function createOrderNotifier(io: Server): OrderNotifier {
+export function createRealtimeNotifier(io: Server): RealtimeNotifier {
   return {
     ordersChanged(pickerIds) {
       const rooms = [roleRoom('dispatcher'), ...pickerIds.map(pickerRoom)];
       io.to(rooms).emit(ORDERS_CHANGED_EVENT);
+    },
+    sessionClosed(token) {
+      io.in(sessionRoom(token)).disconnectSockets(true);
     },
   };
 }

@@ -48,6 +48,11 @@ function assign(orderId: number, pickerId: number): Promise<Response> {
   return post(`/orders/${orderId}/assign`, { pickerId });
 }
 
+/** Desasigna indicando el picker que el asignador ve en pantalla. */
+function unassign(orderId: number, shownPickerId: number): Promise<Response> {
+  return post(`/orders/${orderId}/unassign`, { pickerId: shownPickerId });
+}
+
 describe('permisos', () => {
   it('rechaza a un picker con 403', async () => {
     const pickerCookie = await loginAs(server.baseUrl, 'picker1', DEMO_PASSWORD);
@@ -111,7 +116,7 @@ describe('POST /orders/:id/assign', () => {
 
   it('el historial conserva qué picker tuvo el pedido aunque luego se reasigne', async () => {
     await assign(1, PICKER_1);
-    await post('/orders/1/unassign');
+    await unassign(1, PICKER_1);
     await assign(1, PICKER_2);
 
     const events = await pool.query('SELECT type, picker_id FROM order_events ORDER BY id');
@@ -173,7 +178,8 @@ describe('POST /orders/:id/assign', () => {
 });
 
 /** Asigna el pedido a picker1, que lo confirma, marca una unidad y lo pausa (REQUISITOS 6.2). */
-async function pauseAsPicker1(orderId: number): Promise<void> {
+/** Asigna el pedido a picker1, que lo confirma y marca una unidad: queda en armado. */
+async function startPickingAsPicker1(orderId: number) {
   await post(`/orders/${orderId}/assign`, { pickerId: PICKER_1, confirmEarlierWindow: true });
   const pickerCookie = await loginAs(server.baseUrl, 'picker1', DEMO_PASSWORD);
   const pickerRequest = (method: string, path: string, body: object) =>
@@ -192,6 +198,11 @@ async function pauseAsPicker1(orderId: number): Promise<void> {
     previousPickedQuantity: 0,
     pickedQuantity: 1,
   });
+  return pickerRequest;
+}
+
+async function pauseAsPicker1(orderId: number): Promise<void> {
+  const pickerRequest = await startPickingAsPicker1(orderId);
   const response = await pickerRequest('POST', '/order/pause', {
     orderId,
     reason: 'waiting_perishables',
@@ -200,23 +211,27 @@ async function pauseAsPicker1(orderId: number): Promise<void> {
   expect(response.status).toBe(204);
 }
 
+async function getDisplayName(userId: number): Promise<string> {
+  const result = await pool.query<{ displayName: string }>(
+    'SELECT display_name AS "displayName" FROM users WHERE id = $1',
+    [userId],
+  );
+  return result.rows[0]!.displayName;
+}
+
 describe('pedidos pausados', () => {
   it('aparecen en pendientes con su motivo, quién lo pausó y su avance', async () => {
     await pauseAsPicker1(1);
     const orders = await getJson<PendingOrder[]>('/orders/pending');
     expect(orders).toHaveLength(20);
 
-    const picker1 = await pool.query<{ displayName: string }>(
-      'SELECT display_name AS "displayName" FROM users WHERE id = $1',
-      [PICKER_1],
-    );
     expect(orders.find((order) => order.id === 1)).toMatchObject({
       status: 'paused',
       pickedUnits: 1,
       pause: {
         reason: 'waiting_perishables',
         comment: 'Vuelve mañana',
-        pickerName: picker1.rows[0]!.displayName,
+        pausedByName: await getDisplayName(PICKER_1),
       },
     });
     expect(orders.find((order) => order.id === 2)).toMatchObject({
@@ -248,12 +263,82 @@ describe('pedidos pausados', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: 'EARLIER_WINDOW_PENDING' });
   });
+
+  it('al desasignarlo antes de confirmar, vuelve a pausado con su motivo y su avance', async () => {
+    await pauseAsPicker1(1);
+    await assign(1, PICKER_2);
+    expect((await unassign(1, PICKER_2)).status).toBe(204);
+
+    const orders = await getJson<PendingOrder[]>('/orders/pending');
+    expect(orders.find((order) => order.id === 1)).toMatchObject({
+      status: 'paused',
+      pickedUnits: 1,
+      pause: { reason: 'waiting_perishables', pausedByName: await getDisplayName(PICKER_1) },
+    });
+  });
+});
+
+function pauseAsDispatcher(orderId: number, shownPickerId: number): Promise<Response> {
+  return post(`/orders/${orderId}/pause`, {
+    pickerId: shownPickerId,
+    reason: 'other',
+    comment: 'El picker se retiró',
+  });
+}
+
+describe('POST /orders/:id/pause', () => {
+  it('pausa el pedido en armado: conserva el avance y libera al picker', async () => {
+    await startPickingAsPicker1(1);
+    expect((await pauseAsDispatcher(1, PICKER_1)).status).toBe(204);
+
+    const orders = await getJson<PendingOrder[]>('/orders/pending');
+    expect(orders.find((order) => order.id === 1)).toMatchObject({
+      status: 'paused',
+      pickedUnits: 1,
+      pause: {
+        reason: 'other',
+        comment: 'El picker se retiró',
+        pausedByName: await getDisplayName(DISPATCHER_ID),
+      },
+    });
+    const pickers = await getJson<PickerSummary[]>('/pickers');
+    expect(pickers.find((picker) => picker.id === PICKER_1)!.activeOrder).toBeNull();
+  });
+
+  it('el historial guarda quién pausó y a qué picker afectó', async () => {
+    await startPickingAsPicker1(1);
+    await pauseAsDispatcher(1, PICKER_1);
+    const events = await pool.query(
+      `SELECT user_id, picker_id, picked_units FROM order_events WHERE type = 'paused'`,
+    );
+    expect(events.rows).toEqual([{ user_id: DISPATCHER_ID, picker_id: PICKER_1, picked_units: 1 }]);
+  });
+
+  it('responde 409 si el pedido no está en armado', async () => {
+    await assign(1, PICKER_1);
+    const response = await pauseAsDispatcher(1, PICKER_1);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: 'El pedido está asignado y no puede pasar a pausado',
+    });
+  });
+
+  it('responde 409 si el pedido ya es de otro picker', async () => {
+    await startPickingAsPicker1(1);
+    expect((await pauseAsDispatcher(1, PICKER_2)).status).toBe(409);
+  });
+
+  it('responde 400 si falta el motivo', async () => {
+    await startPickingAsPicker1(1);
+    const response = await post('/orders/1/pause', { pickerId: PICKER_1 });
+    expect(response.status).toBe(400);
+  });
 });
 
 describe('POST /orders/:id/unassign', () => {
   it('devuelve el pedido a pendientes y libera al picker', async () => {
     await assign(1, PICKER_1);
-    expect((await post('/orders/1/unassign')).status).toBe(204);
+    expect((await unassign(1, PICKER_1)).status).toBe(204);
 
     const pending = await getJson<PendingOrder[]>('/orders/pending');
     expect(pending.map((order) => order.id)).toContain(1);
@@ -262,13 +347,39 @@ describe('POST /orders/:id/unassign', () => {
   });
 
   it('responde 409 si el pedido sigue pendiente', async () => {
-    expect((await post('/orders/1/unassign')).status).toBe(409);
+    expect((await unassign(1, PICKER_1)).status).toBe(409);
+  });
+
+  // Otra pestaña lo desasignó y lo dio a picker2: la pestaña vieja todavía muestra a picker1.
+  it('responde 409 si el pedido ya es de otro picker y no lo toca', async () => {
+    await assign(1, PICKER_1);
+    await unassign(1, PICKER_1);
+    await assign(1, PICKER_2);
+
+    const response = await unassign(1, PICKER_1);
+    expect(response.status).toBe(409);
+    const tracked = await getJson<TrackedOrder[]>('/orders/tracking');
+    expect(tracked.find((order) => order.id === 1)).toMatchObject({ pickerId: PICKER_2 });
+  });
+
+  it('responde 409 si el pedido está en armado, aunque haya estado pausado antes', async () => {
+    await pauseAsPicker1(1);
+    await assign(1, PICKER_1);
+    await pool.query(`UPDATE orders SET status = 'picking' WHERE id = 1`);
+    expect((await unassign(1, PICKER_1)).status).toBe(409);
+    const tracked = await getJson<TrackedOrder[]>('/orders/tracking');
+    expect(tracked.find((order) => order.id === 1)).toMatchObject({ status: 'picking' });
+  });
+
+  it('responde 400 si falta el picker que muestra la pantalla', async () => {
+    await assign(1, PICKER_1);
+    expect((await post('/orders/1/unassign')).status).toBe(400);
   });
 
   it('responde 409 si el picker ya confirmó el pedido', async () => {
     await assign(1, PICKER_1);
     await pool.query(`UPDATE orders SET status = 'picking' WHERE id = 1`);
-    const response = await post('/orders/1/unassign');
+    const response = await unassign(1, PICKER_1);
     expect(response.status).toBe(409);
     // El mensaje llega a la pantalla: usa los nombres de los estados en español.
     expect(await response.json()).toEqual({

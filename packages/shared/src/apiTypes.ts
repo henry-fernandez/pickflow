@@ -23,8 +23,8 @@ export type PendingOrder = {
   isLarge: boolean;
   pickedUnits: number;
   totalUnits: number;
-  /** Datos de la última pausa; null si el pedido está pendiente. */
-  pause: { reason: PauseReason; comment: string | null; pickerName: string } | null;
+  /** Datos de la última pausa y quién la hizo (picker o asignador); null si está pendiente. */
+  pause: { reason: PauseReason; comment: string | null; pausedByName: string } | null;
 };
 
 /** Pedido con picker que el asignador sigue: asignado, en armado o cerrado hoy. */
@@ -32,6 +32,7 @@ export type TrackedOrder = {
   id: number;
   customerName: string;
   status: OrderStatus;
+  pickerId: number;
   pickerName: string;
   windowStart: string;
   closingDeadline: string;

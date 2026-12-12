@@ -1,5 +1,7 @@
 .header {
   display: flex;
+  /* El aviso de error baja a su propia línea, debajo de la barra. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 8px 16px;
@@ -18,4 +20,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text-muted);
+}
+
+.error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-danger);
+  text-align: right;
 }

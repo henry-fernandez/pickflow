@@ -1,0 +1,89 @@
+/* Diálogo para pausar un pedido (REQUISITOS 6.2). Lo usan el picker en el celular y el asignador
+   en la computadora: opciones altas para el pulgar y un ancho máximo para la pantalla grande. */
+.dialog {
+  width: min(100% - 24px, 480px);
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.reasonList {
+  margin: 16px 0 0;
+  padding: 0;
+  border: none;
+}
+
+.reasonList legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+/* Cada opción ocupa toda la fila y es alta, para tocarla con el pulgar. */
+.reasonOption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.reasonOption input {
+  width: 20px;
+  height: 20px;
+}
+
+.commentLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+  font-weight: 600;
+}
+
+/* 16 px como mínimo: con menos, el navegador del celular hace zoom al escribir. */
+.commentInput {
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.notice {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--color-warning);
+  background: var(--color-background);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.description {
+  margin: 8px 0 0;
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+}
+
+/* Botones altos y del mismo ancho, como la barra de acción del picker. */
+.actionButton {
+  flex: 1;
+  min-height: 56px;
+}

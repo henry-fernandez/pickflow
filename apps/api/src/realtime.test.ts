@@ -40,6 +40,10 @@ function openSocket(cookie?: string): Socket {
   return socket;
 }
 
+function waitForConnect(socket: Socket): Promise<void> {
+  return new Promise((resolve) => socket.once('connect', () => resolve()));
+}
+
 async function connectAs(username: string): Promise<Socket> {
   const socket = openSocket(await loginAs(server.baseUrl, username, DEMO_PASSWORD));
   await new Promise<void>((resolve, reject) => {
@@ -113,5 +117,50 @@ describe('conexión de tiempo real', () => {
     });
     expect(response.status).toBe(204);
     await dispatcherNotice;
+  });
+
+  it('cuando el asignador pausa, avisa al picker que tenía el pedido', async () => {
+    const dispatcherCookie = await loginAs(server.baseUrl, 'asignador', DEMO_PASSWORD);
+    const pickerCookie = await loginAs(server.baseUrl, 'picker1', DEMO_PASSWORD);
+    await post(dispatcherCookie, `/api/dispatcher/orders/${ORDER_ID}/assign`, {
+      pickerId: PICKER_1,
+      confirmEarlierWindow: true,
+    });
+    await post(pickerCookie, '/api/picker/order/confirm', { orderId: ORDER_ID });
+
+    const pickerSocket = openSocket(pickerCookie);
+    await waitForConnect(pickerSocket);
+    const pickerNotice = nextOrderNotice(pickerSocket);
+    const response = await post(dispatcherCookie, `/api/dispatcher/orders/${ORDER_ID}/pause`, {
+      pickerId: PICKER_1,
+      reason: 'other',
+    });
+    expect(response.status).toBe(204);
+    await pickerNotice;
+  });
+
+  it('al cerrar sesión, corta las conexiones de esa sesión', async () => {
+    const cookie = await loginAs(server.baseUrl, 'asignador', DEMO_PASSWORD);
+    const socket = openSocket(cookie);
+    await waitForConnect(socket);
+
+    const disconnected = new Promise<string>((resolve) => socket.once('disconnect', resolve));
+    expect((await post(cookie, '/api/auth/logout', {})).status).toBe(204);
+    // "io server disconnect": lo cortó el servidor, no fue un problema de red.
+    expect(await disconnected).toBe('io server disconnect');
+  });
+
+  it('corta la conexión cuando vence la sesión', async () => {
+    const cookie = await loginAs(server.baseUrl, 'asignador', DEMO_PASSWORD);
+    // Para no esperar 12 horas, la sesión se acorta a un segundo y medio.
+    await pool.query(
+      `UPDATE sessions SET expires_at = now() + interval '1.5 seconds'
+       WHERE expires_at = (SELECT max(expires_at) FROM sessions)`,
+    );
+    const socket = openSocket(cookie);
+    await waitForConnect(socket);
+
+    const reason = await new Promise<string>((resolve) => socket.once('disconnect', resolve));
+    expect(reason).toBe('io server disconnect');
   });
 });

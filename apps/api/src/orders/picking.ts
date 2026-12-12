@@ -10,6 +10,7 @@ import {
   recordOrderEvent,
   type LockedOrder,
 } from './orderTransitions.ts';
+import { savePause } from './pausing.ts';
 import { requireActiveOrderId } from './pickerQueries.ts';
 
 /**
@@ -86,46 +87,26 @@ export async function updatePickedQuantity(
   });
 }
 
-type PauseRequest = {
+type PickerPauseRequest = {
   /** Pedido que el picker tiene en pantalla. */
   orderId: number;
   reason: PauseReason;
   comment?: string;
 };
 
-/**
- * Pausa el pedido en armado (REQUISITOS 6.2). Las unidades recogidas se conservan y el picker queda
- * libre: el pedido vuelve a la lista del asignador sin picker, hasta que lo asigne a otro o al mismo.
- * El historial guarda el avance al pausar, para saber qué parte armó cada picker.
- */
+/** El picker pausa el pedido que está armando (REQUISITOS 6.2). */
 export async function pauseOrder(
   pool: pg.Pool,
   pickerId: number,
-  request: PauseRequest,
+  request: PickerPauseRequest,
 ): Promise<void> {
   await withTransaction(pool, async (client) => {
     const order = await lockPickerOrder(client, pickerId, request.orderId);
     assertTransition(order, 'paused', 'picker');
-
-    const progress = await client.query<{ pickedUnits: number; totalUnits: number }>(
-      `SELECT sum(picked_quantity)::int AS "pickedUnits", sum(quantity)::int AS "totalUnits"
-       FROM order_items WHERE order_id = $1`,
-      [order.id],
-    );
-    await client.query(
-      `UPDATE orders SET status = 'paused', picker_id = NULL, assigned_at = NULL WHERE id = $1`,
-      [order.id],
-    );
-    await recordOrderEvent(client, {
-      orderId: order.id,
+    await savePause(client, order, {
       userId: pickerId,
-      pickerId,
-      type: 'paused',
-      pause: {
-        reason: request.reason,
-        comment: request.comment ?? null,
-        ...progress.rows[0]!,
-      },
+      reason: request.reason,
+      comment: request.comment,
     });
   });
 }
