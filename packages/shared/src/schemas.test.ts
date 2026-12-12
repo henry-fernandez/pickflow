@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  customerResponseSchema,
   idParamSchema,
   loginSchema,
   PAUSE_COMMENT_MAX_LENGTH,
@@ -132,5 +133,43 @@ describe('expertDecisionSchema', () => {
 
   it('exige la ronda y el diagnóstico que vio el experto', () => {
     expect(expertDecisionSchema.safeParse({ decision: 'continue_search' }).success).toBe(false);
+  });
+});
+
+describe('customerResponseSchema', () => {
+  const newProduct = { productCode: ' 7750001 ', quantity: 2 };
+
+  it('acepta una respuesta sin producto nuevo', () => {
+    expect(customerResponseSchema.parse({ response: 'omit', lastEventId: 4 })).toEqual({
+      response: 'omit',
+      lastEventId: 4,
+      newProduct: null,
+    });
+  });
+
+  it('exige el producto nuevo al sustituir y limpia su código', () => {
+    expect(
+      customerResponseSchema.safeParse({ response: 'substitute', lastEventId: 4 }).success,
+    ).toBe(false);
+    expect(
+      customerResponseSchema.parse({ response: 'substitute', lastEventId: 4, newProduct })
+        .newProduct,
+    ).toEqual({ productCode: '7750001', quantity: 2 });
+  });
+
+  it('rechaza un producto nuevo en las respuestas que no lo llevan', () => {
+    const input = { response: 'cancel_order', lastEventId: 4, newProduct };
+    expect(customerResponseSchema.safeParse(input).success).toBe(false);
+  });
+
+  it('rechaza cantidades fuera de rango', () => {
+    for (const quantity of [0, 1.5, 100]) {
+      const input = {
+        response: 'add_product',
+        lastEventId: 4,
+        newProduct: { productCode: 'A-1', quantity },
+      };
+      expect(customerResponseSchema.safeParse(input).success).toBe(false);
+    }
   });
 });

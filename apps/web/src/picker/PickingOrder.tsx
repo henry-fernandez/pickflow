@@ -1,11 +1,19 @@
 // Pedido en armado: productos agrupados por sección en el orden de recorrido de la tienda
-// (REQUISITOS 6), con el reporte de faltantes en cada producto (REQUISITOS 7.1). Abajo, al alcance
-// del pulgar, el marcado por código y los botones para pausar
-// (REQUISITOS 6.2) y cerrar.
-import type { PauseReason, PickerOrder, PickerOrderItem, ShortageReason } from '@pickflow/shared';
+// (REQUISITOS 6), con el reporte de faltantes (REQUISITOS 7.1) y la llamada al cliente (REQUISITOS
+// 7.4) en cada producto. Abajo, al alcance del pulgar, el marcado por código y los botones para
+// pausar (REQUISITOS 6.2) y cerrar.
+import type {
+  CustomerResponse,
+  NewProductInput,
+  PauseReason,
+  PickerOrder,
+  PickerOrderItem,
+  ShortageReason,
+} from '@pickflow/shared';
 import { useState } from 'react';
 import { PauseOrderDialog } from '../components/PauseOrderDialog.tsx';
-import { countOrderUnits, countUnits } from './orderProgress.ts';
+import { CustomerCallDialog } from './CustomerCallDialog.tsx';
+import { countPendingUnits, countUnits } from './orderProgress.ts';
 import { OrderItemRow } from './OrderItemRow.tsx';
 import { ProductCodeForm } from './ProductCodeForm.tsx';
 import { ReportShortageDialog } from './ReportShortageDialog.tsx';
@@ -18,6 +26,11 @@ type PickingOrderProps = {
   onChangeQuantity: (item: PickerOrderItem, pickedQuantity: number) => void;
   onPause: (reason: PauseReason, comment: string) => void;
   onReportShortage: (item: PickerOrderItem, reason: ShortageReason) => void;
+  onRecordCall: (
+    item: PickerOrderItem,
+    response: CustomerResponse,
+    newProduct: NewProductInput | null,
+  ) => void;
   onClose: () => void;
 };
 
@@ -28,12 +41,14 @@ export function PickingOrder({
   onChangeQuantity,
   onPause,
   onReportShortage,
+  onRecordCall,
   onClose,
 }: PickingOrderProps) {
   const [isPauseDialogOpen, setIsPauseDialogOpen] = useState(false);
   const [shortageItem, setShortageItem] = useState<PickerOrderItem | null>(null);
-  const units = countOrderUnits(order);
-  const missingUnits = units.total - units.picked;
+  const [callItem, setCallItem] = useState<PickerOrderItem | null>(null);
+  // No cuentan los productos sobre los que el cliente ya decidió (REQUISITOS 7.4).
+  const missingUnits = countPendingUnits(order);
   // Con un cambio todavía guardándose no se cierra: la API debe tener primero todas las unidades.
   const canClose = missingUnits === 0 && savingItemIds.size === 0 && !isBusy;
   // Igual que al cerrar: no se pausa con una marca todavía guardándose, para que el avance que
@@ -61,6 +76,7 @@ export function PickingOrder({
                   isDisabled={isBusy || savingItemIds.has(item.id)}
                   onChangeQuantity={onChangeQuantity}
                   onReportShortage={setShortageItem}
+                  onRecordCall={setCallItem}
                 />
               ))}
             </ul>
@@ -103,6 +119,18 @@ export function PickingOrder({
           onReport={(reason) => {
             setShortageItem(null);
             onReportShortage(shortageItem, reason);
+          }}
+        />
+      )}
+
+      {callItem && (
+        <CustomerCallDialog
+          order={order}
+          item={callItem}
+          onCancel={() => setCallItem(null)}
+          onRecord={(response, newProduct) => {
+            setCallItem(null);
+            onRecordCall(callItem, response, newProduct);
           }}
         />
       )}

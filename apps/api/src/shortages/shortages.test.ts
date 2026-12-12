@@ -1,4 +1,5 @@
 import type {
+  CustomerResponse,
   ExpertShortage,
   PendingOrder,
   PickerOrder,
@@ -124,9 +125,12 @@ describe('POST /api/picker/order/items/:id/shortage', () => {
     await report(item!.id, 'expired_or_damaged');
     const updated = (await getItems()).find((candidate) => candidate.id === item!.id);
     expect(updated!.shortage).toEqual({
+      id: expect.any(Number),
       status: 'warehouse_search',
       reason: 'expired_or_damaged',
       foundByPicker: false,
+      customerResponse: null,
+      lastEventId: expect.any(Number),
     });
   });
 
@@ -556,5 +560,194 @@ describe('evaluación del experto', () => {
       pickedQuantity: item!.quantity,
     });
     expect((await getTrackedOrder()).openShortages).toBe(0);
+  });
+});
+
+/** Lleva el caso del primer producto hasta la llamada autorizada por el experto. */
+async function sendFirstItemToCall(): Promise<number> {
+  const shortageId = await sendFirstItemToExpert();
+  await decide(shortageId, { decision: 'authorize_call' });
+  return shortageId;
+}
+
+/** Respuesta del cliente con la ronda actual del caso, como la enviaría la pantalla del picker. */
+async function answer(
+  shortageId: number,
+  response: CustomerResponse,
+  body: object = {},
+  cookie = pickerCookie,
+) {
+  return request(cookie, 'POST', `/api/picker/order/shortages/${shortageId}/response`, {
+    response,
+    lastEventId: await getLastEventId(shortageId),
+    ...body,
+  });
+}
+
+/** Un producto del catálogo que no está en el pedido de prueba: el sustituto o el agregado. */
+async function findProductOutsideOrder(): Promise<{ code: string; name: string }> {
+  const result = await pool.query<{ code: string; name: string }>(
+    `SELECT code, name FROM products
+     WHERE id NOT IN (SELECT product_id FROM order_items WHERE order_id = $1)
+     ORDER BY id LIMIT 1`,
+    [ORDER_ID],
+  );
+  return result.rows[0]!;
+}
+
+/** Marca todas las unidades de los productos del pedido, salvo el del faltante. */
+async function completeOtherItems(shortageId: number): Promise<void> {
+  await pool.query(
+    `UPDATE order_items SET picked_quantity = quantity
+     WHERE order_id = $1 AND id <> (SELECT order_item_id FROM shortages WHERE id = $2)`,
+    [ORDER_ID, shortageId],
+  );
+}
+
+const closeOrder = () =>
+  request(pickerCookie, 'POST', '/api/picker/order/close', { orderId: ORDER_ID });
+
+describe('llamada al cliente', () => {
+  it('aceptar lo disponible cierra el caso y el pedido se cierra con las unidades encontradas', async () => {
+    const shortageId = await sendFirstItemToCall();
+    expect((await answer(shortageId, 'accept_available')).status).toBe(204);
+
+    const [item] = await getItems();
+    expect(item!.shortage).toMatchObject({
+      status: 'customer_decided',
+      customerResponse: 'accept_available',
+    });
+    expect((await getTrackedOrder()).openShortages).toBe(0);
+    await completeOtherItems(shortageId);
+    expect((await closeOrder()).status).toBe(204);
+  });
+
+  it('registra la respuesta en el historial con el picker y la hora', async () => {
+    const shortageId = await sendFirstItemToCall();
+    await answer(shortageId, 'omit');
+    const events = await pool.query(
+      `SELECT type, user_id, created_at IS NOT NULL AS has_time
+       FROM shortage_events WHERE shortage_id = $1 ORDER BY id`,
+      [shortageId],
+    );
+    expect(events.rows.at(-1)).toEqual({ type: 'omit', user_id: PICKER_1, has_time: true });
+  });
+
+  it('un producto decidido por el cliente ya no se marca ni admite otro faltante', async () => {
+    const shortageId = await sendFirstItemToCall();
+    await answer(shortageId, 'omit');
+    const [item] = await getItems();
+
+    const mark = await request(pickerCookie, 'PUT', `/api/picker/order/items/${item!.id}`, {
+      previousPickedQuantity: item!.pickedQuantity,
+      pickedQuantity: item!.pickedQuantity + 1,
+    });
+    expect(mark.status).toBe(409);
+    expect(await mark.json()).toEqual({ error: 'El cliente ya decidió sobre este producto' });
+    expect((await report(item!.id)).status).toBe(409);
+  });
+
+  it('sustituir suma el producto nuevo, que se recoge antes de cerrar', async () => {
+    const shortageId = await sendFirstItemToCall();
+    await completeOtherItems(shortageId);
+    const [original] = await getItems();
+    const substitute = await findProductOutsideOrder();
+    const response = await answer(shortageId, 'substitute', {
+      newProduct: { productCode: substitute.code, quantity: 2 },
+    });
+    expect(response.status).toBe(204);
+
+    const added = (await getItems()).find((item) => item.productCode === substitute.code)!;
+    expect(added).toMatchObject({
+      quantity: 2,
+      pickedQuantity: 0,
+      addedByCustomer: { response: 'substitute', originalProductName: original!.productName },
+    });
+    expect(await (await closeOrder()).json()).toEqual({ error: 'Faltan unidades por recoger' });
+  });
+
+  it('agregar otro producto también lo suma al pedido', async () => {
+    const shortageId = await sendFirstItemToCall();
+    const product = await findProductOutsideOrder();
+    await answer(shortageId, 'add_product', {
+      newProduct: { productCode: product.code, quantity: 1 },
+    });
+    const added = (await getItems()).find((item) => item.productCode === product.code);
+    expect(added!.addedByCustomer).toMatchObject({ response: 'add_product' });
+  });
+
+  it('rechaza un código que no existe o un producto que ya está en el pedido, sin cambiar nada', async () => {
+    const shortageId = await sendFirstItemToCall();
+    const [item] = await getItems();
+
+    const unknown = await answer(shortageId, 'substitute', {
+      newProduct: { productCode: 'NO-EXISTE', quantity: 1 },
+    });
+    expect(unknown.status).toBe(404);
+    const repeated = await answer(shortageId, 'add_product', {
+      newProduct: { productCode: item!.productCode, quantity: 1 },
+    });
+    expect(await repeated.json()).toEqual({ error: 'Ese producto ya está en el pedido' });
+
+    const [unchanged] = await getItems();
+    expect(unchanged!.shortage).toMatchObject({ status: 'customer_call' });
+  });
+
+  it('responde 400 si sustituir no trae el producto nuevo, o si aceptar lo trae', async () => {
+    const shortageId = await sendFirstItemToCall();
+    expect((await answer(shortageId, 'substitute')).status).toBe(400);
+    const response = await answer(shortageId, 'accept_available', {
+      newProduct: { productCode: 'X', quantity: 1 },
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('cancelar el pedido libera al picker y cierra los demás faltantes del pedido', async () => {
+    const shortageId = await sendFirstItemToCall();
+    const [, secondItem] = await getItems();
+    const otherShortageId = ((await (await report(secondItem!.id)).json()) as { id: number }).id;
+
+    expect((await answer(shortageId, 'cancel_order')).status).toBe(204);
+    expect(await (await request(pickerCookie, 'GET', '/api/picker/order')).json()).toBeNull();
+    expect(await listShortages()).toEqual([]);
+
+    const tracked = await getTrackedOrder();
+    expect(tracked).toMatchObject({ status: 'cancelled', isBurned: false, openShortages: 0 });
+    const shortages = await pool.query(
+      'SELECT id, status, customer_response FROM shortages WHERE order_id = $1 ORDER BY id',
+      [ORDER_ID],
+    );
+    expect(shortages.rows).toEqual([
+      { id: shortageId, status: 'customer_decided', customer_response: 'cancel_order' },
+      { id: otherShortageId, status: 'order_cancelled', customer_response: null },
+    ]);
+    const orderEvents = await pool.query(
+      `SELECT type, user_id FROM order_events WHERE order_id = $1 ORDER BY id DESC LIMIT 1`,
+      [ORDER_ID],
+    );
+    expect(orderEvents.rows).toEqual([{ type: 'cancelled', user_id: PICKER_1 }]);
+  });
+
+  it('responde 409 si el caso todavía no tiene la llamada autorizada', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    expect((await answer(shortageId, 'accept_available')).status).toBe(409);
+  });
+
+  it('responde 409 si la respuesta viene de una ronda anterior del caso', async () => {
+    const shortageId = await sendFirstItemToCall();
+    const response = await request(
+      pickerCookie,
+      'POST',
+      `/api/picker/order/shortages/${shortageId}/response`,
+      { response: 'accept_available', lastEventId: (await getLastEventId(shortageId)) - 1 },
+    );
+    expect(response.status).toBe(409);
+  });
+
+  it('solo el picker que tiene el pedido registra la llamada', async () => {
+    const shortageId = await sendFirstItemToCall();
+    expect((await answer(shortageId, 'accept_available', {}, clerkCookie)).status).toBe(403);
+    const otherPicker = await loginAs(server.baseUrl, 'picker2', DEMO_PASSWORD);
+    expect((await answer(shortageId, 'accept_available', {}, otherPicker)).status).toBe(404);
   });
 });

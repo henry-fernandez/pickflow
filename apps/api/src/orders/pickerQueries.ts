@@ -39,10 +39,12 @@ export async function getActivePickerOrder(
   const orderResult = await pool.query<{
     id: number;
     customerName: string;
+    customerPhone: string;
     status: OrderStatus;
     windowStart: Date;
   }>(
-    `SELECT id, customer_name AS "customerName", status, window_start AS "windowStart"
+    `SELECT id, customer_name AS "customerName", customer_phone AS "customerPhone", status,
+            window_start AS "windowStart"
      FROM orders
      WHERE picker_id = $1 AND status IN ('assigned', 'picking')`,
     [pickerId],
@@ -55,6 +57,7 @@ export async function getActivePickerOrder(
   return {
     id: order.id,
     customerName: order.customerName,
+    customerPhone: order.customerPhone,
     status: order.status,
     windowStart: order.windowStart.toISOString(),
     closingDeadline: getClosingDeadline(order.windowStart).toISOString(),
@@ -72,18 +75,36 @@ async function getItemsBySection(pool: pg.Pool, orderId: number): Promise<Picker
             order_items.picked_quantity AS "pickedQuantity",
             CASE WHEN last_shortage.status IS NULL THEN NULL
                  ELSE json_build_object(
+                   'id', last_shortage.id,
                    'status', last_shortage.status,
                    'reason', last_shortage.reason,
-                   'foundByPicker', last_shortage.found_by_picker
+                   'foundByPicker', last_shortage.found_by_picker,
+                   'customerResponse', last_shortage.customer_response,
+                   'lastEventId', last_shortage.last_event_id
                  )
             END AS shortage,
+            CASE WHEN origin_shortage.id IS NULL THEN NULL
+                 ELSE json_build_object(
+                   'response', origin_shortage.customer_response,
+                   'originalProductName', original_products.name
+                 )
+            END AS "addedByCustomer",
             sections.name AS "sectionName"
      FROM order_items
      JOIN products ON products.id = order_items.product_id
      JOIN sections ON sections.id = products.section_id
+     -- Si el producto llegó por la llamada de un faltante: el caso y el producto que faltaba.
+     LEFT JOIN shortages AS origin_shortage
+       ON origin_shortage.id = order_items.added_by_shortage_id
+     LEFT JOIN order_items AS original_items
+       ON original_items.id = origin_shortage.order_item_id
+     LEFT JOIN products AS original_products
+       ON original_products.id = original_items.product_id
      -- El último faltante del producto: el abierto, si hay uno, o el último resuelto.
      LEFT JOIN LATERAL (
-       SELECT shortages.status, shortages.reason,
+       SELECT shortages.id, shortages.status, shortages.reason, shortages.customer_response,
+              (SELECT max(shortage_events.id) FROM shortage_events
+               WHERE shortage_events.shortage_id = shortages.id) AS last_event_id,
               EXISTS (
                 SELECT 1 FROM shortage_events
                 WHERE shortage_events.shortage_id = shortages.id

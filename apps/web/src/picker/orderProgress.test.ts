@@ -2,8 +2,8 @@ import type { PickerOrder } from '@pickflow/shared';
 import { describe, expect, it } from 'vitest';
 import {
   countOrderUnits,
+  countPendingUnits,
   findItemByCode,
-  isOrderComplete,
   withPickedQuantity,
 } from './orderProgress.ts';
 
@@ -11,6 +11,7 @@ function makeOrder(): PickerOrder {
   return {
     id: 1,
     customerName: 'Cliente de prueba',
+    customerPhone: '999 000 111',
     status: 'picking',
     windowStart: '2026-12-10T15:00:00.000Z',
     closingDeadline: '2026-12-10T14:45:00.000Z',
@@ -25,6 +26,7 @@ function makeOrder(): PickerOrder {
             quantity: 3,
             pickedQuantity: 3,
             shortage: null,
+            addedByCustomer: null,
           },
           {
             id: 11,
@@ -33,6 +35,7 @@ function makeOrder(): PickerOrder {
             quantity: 2,
             pickedQuantity: 0,
             shortage: null,
+            addedByCustomer: null,
           },
         ],
       },
@@ -46,6 +49,7 @@ function makeOrder(): PickerOrder {
             quantity: 1,
             pickedQuantity: 1,
             shortage: null,
+            addedByCustomer: null,
           },
         ],
       },
@@ -59,13 +63,26 @@ describe('countOrderUnits', () => {
   });
 });
 
-describe('isOrderComplete', () => {
-  it('es falso si falta alguna unidad', () => {
-    expect(isOrderComplete(makeOrder())).toBe(false);
+describe('countPendingUnits', () => {
+  it('cuenta las unidades que faltan en los productos sin resolver', () => {
+    expect(countPendingUnits(makeOrder())).toBe(2);
   });
 
-  it('es verdadero cuando todas las unidades están recogidas', () => {
-    expect(isOrderComplete(withPickedQuantity(makeOrder(), 11, 2))).toBe(true);
+  it('es cero cuando todas las unidades están recogidas', () => {
+    expect(countPendingUnits(withPickedQuantity(makeOrder(), 11, 2))).toBe(0);
+  });
+
+  it('no cuenta un producto sobre el que el cliente ya decidió', () => {
+    const order = makeOrder();
+    order.sections[0]!.items[1]!.shortage = {
+      id: 1,
+      status: 'customer_decided',
+      reason: 'not_enough_on_shelf',
+      foundByPicker: false,
+      customerResponse: 'omit',
+      lastEventId: 5,
+    };
+    expect(countPendingUnits(order)).toBe(0);
   });
 });
 

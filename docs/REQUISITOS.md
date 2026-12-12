@@ -66,19 +66,20 @@ La app apoya esa decisión sin reemplazarla:
 
 En todo momento, el pedido muestra una **cuenta regresiva** hasta su hora límite de cierre.
 
-Un producto está resuelto cuando se recogieron todas sus unidades o cuando su faltante se cerró (sección 7). Mientras no exista el flujo de faltantes, un pedido solo se cierra con todas sus unidades recogidas.
+Un producto está resuelto cuando se recogieron todas sus unidades o cuando el cliente decidió sobre su faltante (sección 7.4). Un faltante encontrado no resuelve el producto por sí solo: el picker igual marca las unidades que le entregan.
 
 ### 6.1 Estados del pedido
 
-| Estado    | Código     | Puede pasar a                                                                                   | Quién hace el cambio |
-| --------- | ---------- | ----------------------------------------------------------------------------------------------- | -------------------- |
-| Pendiente | `pending`  | Asignado                                                                                        | Asignador            |
-| Asignado  | `assigned` | En armado (el picker lo confirma) o, al desasignarse, Pendiente o Pausado si venía de una pausa | Picker o asignador   |
-| En armado | `picking`  | Cerrado (picker) o Pausado (picker o asignador)                                                 | Picker o asignador   |
-| Pausado   | `paused`   | Asignado (al reasignarlo)                                                                       | Asignador            |
-| Cerrado   | `closed`   | —                                                                                               | —                    |
+| Estado    | Código      | Puede pasar a                                                                                   | Quién hace el cambio |
+| --------- | ----------- | ----------------------------------------------------------------------------------------------- | -------------------- |
+| Pendiente | `pending`   | Asignado                                                                                        | Asignador            |
+| Asignado  | `assigned`  | En armado (el picker lo confirma) o, al desasignarse, Pendiente o Pausado si venía de una pausa | Picker o asignador   |
+| En armado | `picking`   | Cerrado o Cancelado (picker) o Pausado (picker o asignador)                                     | Picker o asignador   |
+| Pausado   | `paused`    | Asignado (al reasignarlo)                                                                       | Asignador            |
+| Cerrado   | `closed`    | —                                                                                               | —                    |
+| Cancelado | `cancelled` | —                                                                                               | —                    |
 
-El estado cancelado llega con el flujo de faltantes, cuando el cliente cancela todo el pedido (sección 7.4). Cada cambio de estado queda en el historial del pedido con usuario, hora y el picker afectado: el que recibe el pedido, el que lo pierde al desasignarse, el que lo arma o el que tenía el pedido al pausarse. Al pausar se registran además el motivo y el avance en ese momento, así se sabe qué parte armó cada picker.
+El pedido pasa a cancelado cuando el cliente cancela todo el pedido en la llamada por un faltante (sección 7.4); el picker queda libre. Cada cambio de estado queda en el historial del pedido con usuario, hora y el picker afectado: el que recibe el pedido, el que lo pierde al desasignarse, el que lo arma o el que tenía el pedido al pausarse. Al pausar se registran además el motivo y el avance en ese momento, así se sabe qué parte armó cada picker.
 
 ### 6.2 Pausar un pedido
 
@@ -147,7 +148,13 @@ Con la autorización, el picker llama al cliente y le informa el faltante (por e
 | Agregar otro producto   | Se suma al pedido                                                            |
 | Cancelar todo el pedido | El pedido se cancela                                                         |
 
-**Sustituir o agregar productos sin código de barras.** Cuando el producto nuevo no estaba en el pedido y no tiene código de barras (por ejemplo, pan en bolsa), el picker no tiene su código a mano. La app ofrece un **buscador del catálogo por nombre** que muestra el código del producto.
+- La respuesta la registra el picker que tiene el pedido en armado: es quien llama y quien arma lo que el cliente decida. La app le muestra el nombre y el teléfono del cliente.
+- **Acepta lo disponible**, **Sustituir** y **Agregar otro producto** conservan las unidades ya encontradas. **Omitir** quita el producto: el picker devuelve al estante lo que recogió.
+- Al **sustituir** o **agregar**, el picker ingresa el código y la cantidad del producto nuevo, que se suma al pedido y se recoge como cualquier otro. Si ese producto ya está en el pedido, la app lo rechaza: cambiar la cantidad de un producto ya pedido queda fuera de esta etapa.
+- Con la respuesta registrada, el faltante se cierra y el producto queda resuelto: ya no se marcan sus unidades ni se reporta otro faltante, y no frena el cierre del pedido.
+- Al **cancelar todo el pedido**, los demás faltantes abiertos del pedido se cierran, para que nadie siga buscando productos que ya no se entregan.
+
+**Sustituir o agregar productos sin código de barras.** Cuando el producto nuevo no estaba en el pedido y no tiene código de barras (por ejemplo, pan en bolsa), el picker no tiene su código a mano. La app ofrece un **buscador del catálogo por nombre** que muestra el código del producto (etapa 3; mientras tanto, el picker ingresa el código).
 
 ### 7.5 Cliente que no contesta
 
@@ -168,9 +175,11 @@ Al resolverse, el caso genera **automáticamente el comentario del pedido** (por
 | Buscando en almacén       | `warehouse_search` | Encontrado o En evaluación del experto   | Almacenero           |
 | Encontrado                | `found`            | — (caso cerrado)                         | —                    |
 | En evaluación del experto | `expert_review`    | Buscando en almacén o Llamada autorizada | Experto              |
-| Llamada autorizada        | `customer_call`    | Se define con la sección 7.4             | Picker               |
+| Llamada autorizada        | `customer_call`    | Decidido por el cliente                  | Picker               |
+| Decidido por el cliente   | `customer_decided` | — (caso cerrado)                         | —                    |
+| Cerrado por cancelación   | `order_cancelled`  | — (caso cerrado)                         | —                    |
 
-El faltante nace en **Buscando en almacén** cuando el picker lo reporta. Si después el picker encuentra las unidades por su cuenta y completa el producto, el caso abierto pasa solo a **Encontrado**. Un pedido no se cierra con faltantes abiertos. Cada cambio queda en el historial del caso con usuario y hora.
+El faltante nace en **Buscando en almacén** cuando el picker lo reporta. Si después el picker encuentra las unidades por su cuenta y completa el producto, el caso abierto pasa solo a **Encontrado**. Si el cliente cancela el pedido por un faltante, los demás casos abiertos del pedido pasan a **Cerrado por cancelación**. Un pedido no se cierra con faltantes abiertos. Cada cambio queda en el historial del caso con usuario y hora.
 
 ## 8. Pedidos con apoyo
 

@@ -2,7 +2,14 @@
 // Es el único lugar donde se definen: la API consulta canTransition antes de cambiar un estado.
 import type { Role } from './roles.ts';
 
-export const ORDER_STATUSES = ['pending', 'assigned', 'picking', 'paused', 'closed'] as const;
+export const ORDER_STATUSES = [
+  'pending',
+  'assigned',
+  'picking',
+  'paused',
+  'closed',
+  'cancelled',
+] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
@@ -13,6 +20,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   picking: 'en armado',
   paused: 'pausado',
   closed: 'cerrado',
+  cancelled: 'cancelado',
 };
 
 type OrderTransition = { from: OrderStatus; to: OrderStatus; role: Role };
@@ -30,6 +38,8 @@ const ORDER_TRANSITIONS: readonly OrderTransition[] = [
   { from: 'picking', to: 'paused', role: 'picker' },
   { from: 'picking', to: 'paused', role: 'dispatcher' },
   { from: 'paused', to: 'assigned', role: 'dispatcher' },
+  // El cliente cancela todo el pedido durante la llamada por un faltante (REQUISITOS 7.4).
+  { from: 'picking', to: 'cancelled', role: 'picker' },
 ];
 
 /** Indica si un usuario con ese rol puede llevar un pedido del estado `from` al estado `to`. */

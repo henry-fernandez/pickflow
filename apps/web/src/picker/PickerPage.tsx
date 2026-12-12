@@ -1,7 +1,14 @@
 // Pantalla del picker (REQUISITOS 6): espera un pedido, lo confirma, marca las unidades por
-// sección y lo cierra o lo pausa (REQUISITOS 6.2). Si el asignador le pausa o le quita el pedido,
+// sección, reporta faltantes y registra la llamada al cliente (REQUISITOS 7), y lo cierra o lo
+// pausa (REQUISITOS 6.2). Si el asignador le pausa o le quita el pedido,
 // se le avisa. Se usa en el celular, con una mano (REQUISITOS 9).
-import type { PauseReason, PickerOrderItem, ShortageReason } from '@pickflow/shared';
+import type {
+  CustomerResponse,
+  NewProductInput,
+  PauseReason,
+  PickerOrderItem,
+  ShortageReason,
+} from '@pickflow/shared';
 import { useState } from 'react';
 import { ApiError, apiRequest } from '../api.ts';
 import { AppHeader } from '../components/AppHeader.tsx';
@@ -93,6 +100,38 @@ export function PickerPage() {
   }
 
   /**
+   * Registra la respuesta del cliente (REQUISITOS 7.4). Se envía el último evento del caso que se
+   * veía: si el caso cambió mientras tanto, la API lo rechaza. Si el cliente canceló el pedido, el
+   * picker queda libre y se le confirma, igual que al cerrarlo.
+   */
+  function handleRecordCall(
+    item: PickerOrderItem,
+    response: CustomerResponse,
+    newProduct: NewProductInput | null,
+  ) {
+    if (!order || !item.shortage) {
+      return;
+    }
+    const orderId = order.id;
+    const request = { response, lastEventId: item.shortage.lastEventId, newProduct };
+    const path = `/api/picker/order/shortages/${item.shortage.id}/response`;
+    if (response !== 'cancel_order') {
+      void runAction(() => apiRequest('POST', path, request));
+      return;
+    }
+    startOwnRelease(orderId);
+    void runAction(async () => {
+      try {
+        await apiRequest('POST', path, request);
+      } catch (error) {
+        cancelOwnRelease();
+        throw error;
+      }
+      finishOwnRelease(orderId, `El cliente canceló el pedido #${orderId}.`);
+    });
+  }
+
+  /**
    * Muestra el cambio al instante y lo guarda en la API. Si falla, vuelve a mostrar la cantidad
    * anterior: nunca se aparenta haber guardado una marca (REQUISITOS 9). Luego recarga el pedido,
    * porque la API pudo guardarlo aunque la respuesta no llegara. Si la pantalla quedara
@@ -137,6 +176,7 @@ export function PickerPage() {
         onChangeQuantity={(item, quantity) => void changePickedQuantity(item, quantity)}
         onPause={handlePause}
         onReportShortage={handleReportShortage}
+        onRecordCall={handleRecordCall}
         onClose={handleClose}
       />
     );

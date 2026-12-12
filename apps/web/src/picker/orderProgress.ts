@@ -1,4 +1,4 @@
-// Cálculos de avance del pedido del picker: unidades recogidas y si ya se puede cerrar.
+// Cálculos de avance del pedido del picker: unidades recogidas y cuántas faltan para poder cerrarlo.
 import type { PickerOrder, PickerOrderItem } from '@pickflow/shared';
 
 export type UnitCount = { picked: number; total: number };
@@ -20,12 +20,27 @@ export function countOrderUnits(order: PickerOrder): UnitCount {
 }
 
 /**
- * Mientras no exista el flujo de faltantes, el pedido solo se cierra con todas sus unidades
- * recogidas (REQUISITOS 6). La API lo vuelve a comprobar al cerrar.
+ * Un producto está resuelto con todas sus unidades recogidas o con la decisión del cliente sobre
+ * su faltante: por ejemplo, aceptó las 3 de 5 que había (REQUISITOS 7.4).
  */
-export function isOrderComplete(order: PickerOrder): boolean {
-  const { picked, total } = countOrderUnits(order);
-  return picked === total;
+export function isItemResolved(item: PickerOrderItem): boolean {
+  return item.pickedQuantity === item.quantity || item.shortage?.status === 'customer_decided';
+}
+
+/**
+ * Unidades que faltan recoger en los productos sin resolver. El pedido se puede cerrar cuando
+ * llega a cero (REQUISITOS 6); la API lo vuelve a comprobar al cerrar.
+ */
+export function countPendingUnits(order: PickerOrder): number {
+  let pending = 0;
+  for (const section of order.sections) {
+    for (const item of section.items) {
+      if (!isItemResolved(item)) {
+        pending += item.quantity - item.pickedQuantity;
+      }
+    }
+  }
+  return pending;
 }
 
 /** Copia del pedido con la cantidad recogida de un producto cambiada. No modifica el original. */

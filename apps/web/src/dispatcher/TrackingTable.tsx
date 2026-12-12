@@ -55,11 +55,16 @@ export function TrackingTable({ orders, now, isBusy, onUnassign, onPause }: Trac
                 <ProgressBar done={order.pickedUnits} total={order.totalUnits} />
               </td>
               <td>
-                <Countdown
-                  closingDeadline={order.closingDeadline}
-                  closedAt={order.closedAt}
-                  now={now}
-                />
+                {/* Un pedido cancelado ya no corre contra su hora límite (REQUISITOS 7.4). */}
+                {order.status === 'cancelled' ? (
+                  '—'
+                ) : (
+                  <Countdown
+                    closingDeadline={order.closingDeadline}
+                    closedAt={order.closedAt}
+                    now={now}
+                  />
+                )}
               </td>
               <td>
                 {/* Solo antes de que el picker confirme (REQUISITOS 6.1). */}

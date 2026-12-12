@@ -2,7 +2,7 @@
 
 Aplicación web para coordinar el armado de pedidos online en un supermercado: el picker arma el pedido desde su celular, y cuando falta un producto, el caso pasa por el almacén, el experto y el cliente sin salir de la app.
 
-> **Estado:** etapa 1 terminada y desplegada en [pickflow-mru3.onrender.com](https://pickflow-mru3.onrender.com) (usuarios de demostración más abajo; la primera visita puede tardar cerca de un minuto). Etapa 2 en curso: ya se pueden pausar y reanudar pedidos, las pantallas se actualizan en tiempo real el picker reporta faltantes que el almacenero busca y el experto evalúa los que no se encuentran. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
+> **Estado:** etapa 1 terminada y desplegada en [pickflow-mru3.onrender.com](https://pickflow-mru3.onrender.com) (usuarios de demostración más abajo; la primera visita puede tardar cerca de un minuto). Etapa 2 en curso: ya se pueden pausar y reanudar pedidos, las pantallas se actualizan en tiempo real el picker reporta faltantes que el almacenero busca y el experto evalúa los que no se encuentran y el picker registra la respuesta del cliente cuando el experto autoriza llamarlo. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
 
 ## Por qué existe
 
@@ -16,7 +16,7 @@ PickFlow nace de esas observaciones.
 
 ## Qué hace
 
-Ya están la pantalla del picker, el panel del asignador, la pausa de pedidos, el tiempo real, el reporte de faltantes con la búsqueda en almacén y la evaluación del experto con su diagnóstico sugerido. La llamada al cliente, el área de apoyo y el cierre del caso llegan con el resto de la etapa 2.
+Ya están la pantalla del picker, el panel del asignador, la pausa de pedidos, el tiempo real, el reporte de faltantes con la búsqueda en almacén y la evaluación del experto con su diagnóstico sugerido y el registro de la llamada al cliente. El cliente que no contesta, el área de apoyo y el comentario automático del caso llegan con el resto de la etapa 2.
 
 - **Picker:** pedido agrupado por secciones y en orden de recorrido, progreso que nunca se pierde y cuenta regresiva hasta la hora límite del pedido.
 - **Faltantes como casos con estados:** reporte, búsqueda en almacén, evaluación del experto, llamada al cliente y cierre, con notificaciones en tiempo real e historial completo.
@@ -77,11 +77,12 @@ Para probar el flujo completo:
 1. Entra como `asignador` en una ventana y asigna un pedido a un picker.
 2. Entra como ese picker en una ventana privada o en otro navegador (una ventana normal comparte la sesión del asignador), con la vista de celular de las herramientas de desarrollo.
 3. Confirma el pedido, marca algunas unidades y recarga la página: el progreso sigue ahí.
-4. Marca todas las unidades (el pedido solo se cierra completo) y ciérralo: el asignador lo ve cerrado al instante, a tiempo o quemado.
+4. Marca todas las unidades (el pedido se cierra cuando cada producto está completo o el cliente decidió sobre su faltante) y ciérralo: el asignador lo ve cerrado al instante, a tiempo o quemado.
 5. Para probar la pausa, en otro pedido marca algunas unidades y toca **Pausar**: el pedido vuelve a la lista del asignador con su motivo y su avance, y cualquier picker puede continuarlo. Con un pedido en armado, el picker no puede salir hasta pausarlo o cerrarlo.
 6. El asignador también puede pausar un pedido en armado desde **Seguimiento** (por ejemplo, si el picker se fue sin pausarlo): el picker ve el aviso al instante.
 7. Para probar un faltante, toca **Faltante** en un producto incompleto y elige el motivo. Entra como `almacenero` en otro navegador: el caso aparece al instante y, al responder **Encontrado** o **No encontrado**, el picker ve el resultado en el producto. El asignador ve en **Seguimiento** cuántos faltantes abiertos tiene el pedido.
-8. Si el almacenero responde **No encontrado**, entra como `experto` en otro navegador: ve el caso con el stock, el último ingreso, las ventas y un diagnóstico sugerido. **Seguir buscando** devuelve el caso al almacenero con el comentario del experto; **Autorizar llamada al cliente** deja el caso listo para la llamada, que llega en el próximo paso.
+8. Si el almacenero responde **No encontrado**, entra como `experto` en otro navegador: ve el caso con el stock, el último ingreso, las ventas y un diagnóstico sugerido. **Seguir buscando** devuelve el caso al almacenero con el comentario del experto; **Autorizar llamada al cliente** deja el caso listo para la llamada.
+9. Con la llamada autorizada, el picker ve **Registrar llamada** en el producto, con el nombre y el teléfono del cliente. Elige lo que respondió: aceptar lo disponible, omitir, sustituir o agregar otro producto (con su código y cantidad; el producto nuevo aparece en la lista para recogerlo) o cancelar todo el pedido. Un producto decidido por el cliente ya no frena el cierre del pedido; si el cliente cancela, el picker queda libre y el asignador ve el pedido cancelado.
 
 | Comando                       | Qué hace                                                  |
 | ----------------------------- | --------------------------------------------------------- |

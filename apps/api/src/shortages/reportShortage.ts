@@ -3,7 +3,7 @@ import { OPEN_SHORTAGE_STATUSES, type ShortageReason } from '@pickflow/shared';
 import type pg from 'pg';
 import { withTransaction } from '../db/transaction.ts';
 import { HttpError } from '../httpErrors.ts';
-import { lockPickerOrder } from '../orders/picking.ts';
+import { IS_DECIDED_BY_CUSTOMER, lockPickerOrder } from '../orders/picking.ts';
 import { recordShortageEvent } from './shortageTransitions.ts';
 
 type ReportShortageRequest = { itemId: number; reason: ShortageReason };
@@ -13,6 +13,7 @@ type ReportedItem = {
   pickedQuantity: number;
   systemStock: number;
   hasOpenShortage: boolean;
+  isDecidedByCustomer: boolean;
 };
 
 /**
@@ -32,6 +33,9 @@ export async function reportShortage(
       throw new HttpError(409, 'Confirma el pedido antes de reportar un faltante');
     }
     const item = await findReportedItem(client, order.id, request.itemId);
+    if (item.isDecidedByCustomer) {
+      throw new HttpError(409, 'El cliente ya decidió sobre este producto');
+    }
     if (item.pickedQuantity >= item.quantity) {
       throw new HttpError(409, 'El producto ya está completo');
     }
@@ -73,7 +77,8 @@ async function findReportedItem(
               SELECT 1 FROM shortages
               WHERE shortages.order_item_id = order_items.id
                 AND shortages.status = ANY($3)
-            ) AS "hasOpenShortage"
+            ) AS "hasOpenShortage",
+            ${IS_DECIDED_BY_CUSTOMER} AS "isDecidedByCustomer"
      FROM order_items
      JOIN products ON products.id = order_items.product_id
      WHERE order_items.id = $1 AND order_items.order_id = $2`,

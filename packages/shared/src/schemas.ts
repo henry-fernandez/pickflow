@@ -3,7 +3,12 @@
 import { z } from 'zod';
 import { PAUSE_REASONS } from './orderPause.ts';
 import { DIAGNOSES } from './diagnosis.ts';
-import { EXPERT_DECISIONS, SHORTAGE_REASONS } from './shortages.ts';
+import {
+  CUSTOMER_RESPONSES,
+  EXPERT_DECISIONS,
+  RESPONSES_WITH_NEW_PRODUCT,
+  SHORTAGE_REASONS,
+} from './shortages.ts';
 
 export const loginSchema = z.object({
   username: z.string().trim().min(1, 'Ingresa tu usuario'),
@@ -106,3 +111,32 @@ export const expertDecisionSchema = z.object({
     .default(null),
 });
 export type ExpertDecisionInput = z.infer<typeof expertDecisionSchema>;
+
+/** Cantidad máxima de un producto nuevo que el cliente pide en la llamada. */
+export const NEW_PRODUCT_MAX_QUANTITY = 99;
+
+// Producto que el cliente pide en la llamada: el sustituto o el que agrega (REQUISITOS 7.4). El
+// picker ingresa su código; el buscador del catálogo por nombre llega en la etapa 3.
+const newProductSchema = z.object({
+  productCode: z.string().trim().min(1, 'Ingresa el código del producto'),
+  quantity: z
+    .number('Ingresa la cantidad')
+    .int('La cantidad debe ser un número entero')
+    .min(1, 'La cantidad debe ser al menos 1')
+    .max(NEW_PRODUCT_MAX_QUANTITY, `La cantidad puede ser hasta ${NEW_PRODUCT_MAX_QUANTITY}`),
+});
+export type NewProductInput = z.infer<typeof newProductSchema>;
+
+// Respuesta del cliente que registra el picker (REQUISITOS 7.4). Sustituir y agregar exigen el
+// producto nuevo; las demás respuestas no lo llevan.
+export const customerResponseSchema = z
+  .object({
+    response: z.enum(CUSTOMER_RESPONSES, 'Elige la respuesta del cliente'),
+    lastEventId: lastEventIdSchema,
+    newProduct: newProductSchema.nullable().default(null),
+  })
+  .refine(
+    (input) => RESPONSES_WITH_NEW_PRODUCT.includes(input.response) === (input.newProduct !== null),
+    { message: 'Indica el producto nuevo solo al sustituir o agregar', path: ['newProduct'] },
+  );
+export type CustomerResponseInput = z.infer<typeof customerResponseSchema>;

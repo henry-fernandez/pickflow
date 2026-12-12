@@ -2,7 +2,7 @@
 // Las fechas viajan como texto ISO 8601, porque JSON no tiene un tipo de fecha.
 import type { Diagnosis } from './diagnosis.ts';
 import type { PauseReason } from './orderPause.ts';
-import type { ShortageReason, ShortageStatus } from './shortages.ts';
+import type { CustomerResponse, ShortageReason, ShortageStatus } from './shortages.ts';
 import type { OrderStatus } from './orderStatus.ts';
 
 /** Respuesta de error de la API. `code` aparece solo en los casos que el frontend trata aparte. */
@@ -31,7 +31,7 @@ export type PendingOrder = {
   pause: { reason: PauseReason; comment: string | null; pausedByName: string } | null;
 };
 
-/** Pedido con picker que el asignador sigue: asignado, en armado o cerrado hoy. */
+/** Pedido con picker que el asignador sigue: asignado, en armado, o cerrado o cancelado hoy. */
 export type TrackedOrder = {
   id: number;
   customerName: string;
@@ -56,7 +56,21 @@ export type PickerOrderItem = {
   quantity: number;
   pickedQuantity: number;
   /** Último faltante reportado de este producto en el pedido, o null si no tiene. */
-  shortage: { status: ShortageStatus; reason: ShortageReason; foundByPicker: boolean } | null;
+  shortage: PickerItemShortage | null;
+  /** Si el producto llegó al pedido por la llamada de un faltante: sustituto o agregado. */
+  addedByCustomer: { response: 'substitute' | 'add_product'; originalProductName: string } | null;
+};
+
+/** Estado del último faltante de un producto, tal como lo ve el picker. */
+export type PickerItemShortage = {
+  id: number;
+  status: ShortageStatus;
+  reason: ShortageReason;
+  foundByPicker: boolean;
+  /** Lo que respondió el cliente en la llamada; null mientras no responda (REQUISITOS 7.4). */
+  customerResponse: CustomerResponse | null;
+  /** Último evento del historial: la respuesta del cliente lo envía para probar que es de esta ronda. */
+  lastEventId: number;
 };
 
 /** Sección de la tienda con los productos del pedido que hay que recoger en ella. */
@@ -72,6 +86,8 @@ export type PickerOrderSection = {
 export type PickerOrder = {
   id: number;
   customerName: string;
+  /** Para la llamada por un faltante (REQUISITOS 7.4). */
+  customerPhone: string;
   status: OrderStatus;
   windowStart: string;
   closingDeadline: string;

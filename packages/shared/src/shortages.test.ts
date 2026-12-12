@@ -34,4 +34,15 @@ describe('canShortageTransition', () => {
   it('no permite volver a responder un caso que ya pasó al experto', () => {
     expect(canShortageTransition('expert_review', 'found', 'warehouse_clerk')).toBe(false);
   });
+
+  it('solo el picker registra la respuesta del cliente, y solo con la llamada autorizada', () => {
+    expect(canShortageTransition('customer_call', 'customer_decided', 'picker')).toBe(true);
+    expect(canShortageTransition('expert_review', 'customer_decided', 'picker')).toBe(false);
+    expect(canShortageTransition('customer_call', 'customer_decided', 'expert')).toBe(false);
+  });
+
+  it('un caso decidido por el cliente o cerrado por cancelación no cambia más', () => {
+    expect(canShortageTransition('customer_decided', 'found', 'picker')).toBe(false);
+    expect(canShortageTransition('order_cancelled', 'warehouse_search', 'expert')).toBe(false);
+  });
 });

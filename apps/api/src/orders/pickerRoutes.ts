@@ -1,9 +1,10 @@
 // Rutas del picker, montadas en /api/picker: ver su pedido activo, confirmarlo, marcar unidades,
-// reportar faltantes, pausarlo y cerrarlo. Todas exigen el rol de picker y actúan solo sobre el pedido del propio picker.
+// reportar faltantes, registrar la respuesta del cliente, pausarlo y cerrarlo. Todas exigen el rol de picker y actúan solo sobre el pedido del propio picker.
 // Tras cada cambio se avisa en tiempo real a los asignadores. Los cambios de estado (confirmar,
 // pausar, cerrar) también avisan al propio picker, por si tiene el pedido abierto en otro dispositivo.
 // Las marcas no: una recarga a mitad de una marca podría mostrarle una cantidad vieja.
 import {
+  customerResponseSchema,
   idParamSchema,
   pauseOrderSchema,
   pickerOrderActionSchema,
@@ -15,6 +16,7 @@ import type pg from 'pg';
 import { requireRole } from '../auth/middleware.ts';
 import { parseInput } from '../httpErrors.ts';
 import type { RealtimeNotifier } from '../realtime.ts';
+import { recordCustomerResponse } from '../shortages/customerCall.ts';
 import { reportShortage } from '../shortages/reportShortage.ts';
 import { getActivePickerOrder } from './pickerQueries.ts';
 import { closeOrder, confirmOrder, pauseOrder, updatePickedQuantity } from './picking.ts';
@@ -59,6 +61,16 @@ export function createPickerRouter(pool: pg.Pool, notifier: RealtimeNotifier) {
     const shortageId = await reportShortage(pool, res.locals.user!.id, { itemId, reason });
     notifier.shortagesChanged([res.locals.user!.id]);
     res.status(201).json({ id: shortageId });
+  });
+
+  // Respuesta del cliente en la llamada (REQUISITOS 7.4). Si canceló el pedido, el asignador lo ve
+  // al instante y el almacenero y el experto dejan de ver sus demás faltantes.
+  router.post('/order/shortages/:shortageId/response', async (req, res) => {
+    const shortageId = parseInput(idParamSchema, req.params.shortageId);
+    const input = parseInput(customerResponseSchema, req.body);
+    await recordCustomerResponse(pool, res.locals.user!.id, shortageId, input);
+    notifier.shortagesChanged([res.locals.user!.id]);
+    res.status(204).end();
   });
 
   router.post('/order/pause', async (req, res) => {

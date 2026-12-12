@@ -86,7 +86,7 @@ export async function listPendingOrders(pool: pg.Pool): Promise<PendingOrder[]> 
   }));
 }
 
-/** Pedidos asignados y en armado, más los cerrados hoy, para que el asignador siga su estado. */
+/** Pedidos asignados y en armado, más los cerrados o cancelados hoy, para que el asignador siga su estado. */
 export async function listTrackedOrders(pool: pg.Pool, now: Date): Promise<TrackedOrder[]> {
   const startOfToday = getWindowStart(getStoreDate(now), 0);
   const result = await pool.query<{
@@ -118,6 +118,7 @@ export async function listTrackedOrders(pool: pg.Pool, now: Date): Promise<Track
      JOIN order_items ON order_items.order_id = orders.id
      WHERE orders.status IN ('assigned', 'picking')
         OR (orders.status = 'closed' AND orders.closed_at >= $1)
+        OR (orders.status = 'cancelled' AND orders.cancelled_at >= $1)
      GROUP BY orders.id, users.id
      ORDER BY orders.window_start, orders.id`,
     [startOfToday, OPEN_SHORTAGE_STATUSES],
@@ -136,7 +137,8 @@ export async function listTrackedOrders(pool: pg.Pool, now: Date): Promise<Track
       closedAt: row.closedAt?.toISOString() ?? null,
       pickedUnits: row.pickedUnits,
       totalUnits: row.totalUnits,
-      isBurned: isBurned(closingDeadline, row.closedAt, now),
+      // Un pedido cancelado no se entrega: no tiene sentido marcarlo como quemado.
+      isBurned: row.status !== 'cancelled' && isBurned(closingDeadline, row.closedAt, now),
       openShortages: row.openShortages,
     };
   });

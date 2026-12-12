@@ -15,6 +15,15 @@ import { savePause } from './pausing.ts';
 import { requireActiveOrderId } from './pickerQueries.ts';
 
 /**
+ * Condición SQL sobre una fila de order_items: el cliente ya decidió sobre su faltante (REQUISITOS
+ * 7.4). Un producto así está resuelto aunque le falten unidades, y ya no se marca ni se reporta.
+ */
+export const IS_DECIDED_BY_CUSTOMER = `EXISTS (
+  SELECT 1 FROM shortages
+  WHERE shortages.order_item_id = order_items.id AND shortages.status = 'customer_decided'
+)`;
+
+/**
  * El picker recibe el pedido y lo confirma: pasa de asignado a en armado (REQUISITOS 6).
  * Se confirma solo el pedido que el picker tiene en pantalla: si el asignador se lo cambió por
  * otro, el picker debe ver el nuevo antes de confirmarlo.
@@ -79,6 +88,10 @@ export async function updatePickedQuantity(
     }
 
     const item = await findOrderItem(client, order.id, itemId);
+    // Lo que el cliente decidió no se cambia marcando: por ejemplo, un producto omitido no vuelve.
+    if (item.isDecidedByCustomer) {
+      throw new HttpError(409, 'El cliente ya decidió sobre este producto');
+    }
     if (item.pickedQuantity !== previousPickedQuantity) {
       throw new HttpError(409, 'La cantidad de este producto cambió. Revísala y vuelve a marcar');
     }
@@ -127,8 +140,8 @@ export async function pauseOrder(
 }
 
 /**
- * Cierra el pedido. Mientras no exista el flujo de faltantes, solo se cierra con todas las
- * unidades recogidas (REQUISITOS 6).
+ * Cierra el pedido. Se cierra cuando todos sus productos están resueltos: con todas sus unidades
+ * recogidas o con la decisión del cliente sobre su faltante (REQUISITOS 6 y 7.4).
  */
 export async function closeOrder(pool: pg.Pool, pickerId: number, orderId: number): Promise<void> {
   await withTransaction(pool, async (client) => {
@@ -136,7 +149,8 @@ export async function closeOrder(pool: pg.Pool, pickerId: number, orderId: numbe
     assertTransition(order, 'closed', 'picker');
 
     const missing = await client.query(
-      'SELECT 1 FROM order_items WHERE order_id = $1 AND picked_quantity < quantity',
+      `SELECT 1 FROM order_items
+       WHERE order_id = $1 AND picked_quantity < quantity AND NOT ${IS_DECIDED_BY_CUSTOMER}`,
       [order.id],
     );
     if (missing.rows.length > 0) {
@@ -164,15 +178,19 @@ export async function closeOrder(pool: pg.Pool, pickerId: number, orderId: numbe
   });
 }
 
+type OrderItemToMark = { quantity: number; pickedQuantity: number; isDecidedByCustomer: boolean };
+
 // Se busca el producto dentro del pedido del picker: un id de otro pedido da 404.
 // FOR UPDATE: dos marcas del mismo producto a la vez se guardan una después de la otra.
 async function findOrderItem(
   client: pg.PoolClient,
   orderId: number,
   itemId: number,
-): Promise<{ quantity: number; pickedQuantity: number }> {
-  const result = await client.query<{ quantity: number; pickedQuantity: number }>(
-    `SELECT quantity, picked_quantity AS "pickedQuantity" FROM order_items
+): Promise<OrderItemToMark> {
+  const result = await client.query<OrderItemToMark>(
+    `SELECT quantity, picked_quantity AS "pickedQuantity",
+            ${IS_DECIDED_BY_CUSTOMER} AS "isDecidedByCustomer"
+     FROM order_items
      WHERE id = $1 AND order_id = $2 FOR UPDATE`,
     [itemId, orderId],
   );

@@ -18,6 +18,8 @@ export const SHORTAGE_STATUSES = [
   'found',
   'expert_review',
   'customer_call',
+  'customer_decided',
+  'order_cancelled',
 ] as const;
 
 export type ShortageStatus = (typeof SHORTAGE_STATUSES)[number];
@@ -28,6 +30,8 @@ export const SHORTAGE_STATUS_LABELS: Record<ShortageStatus, string> = {
   found: 'encontrado',
   expert_review: 'en evaluación del experto',
   customer_call: 'llamada al cliente autorizada',
+  customer_decided: 'decidido por el cliente',
+  order_cancelled: 'cerrado porque se canceló el pedido',
 };
 
 /** Estados de un caso todavía sin resolver: un producto tiene como máximo uno (REQUISITOS 7.1). */
@@ -39,8 +43,8 @@ export const OPEN_SHORTAGE_STATUSES: readonly ShortageStatus[] = [
 
 type ShortageTransition = { from: ShortageStatus; to: ShortageStatus; role: Role };
 
-// Cada fila corresponde a una fila de la tabla de REQUISITOS 7.7. La llamada al cliente y el área
-// de apoyo agregan sus filas cuando llegan.
+// Cada fila corresponde a una fila de la tabla de REQUISITOS 7.7. El cliente que no contesta y el
+// área de apoyo agregan sus filas cuando llegan.
 const SHORTAGE_TRANSITIONS: readonly ShortageTransition[] = [
   { from: 'warehouse_search', to: 'found', role: 'warehouse_clerk' },
   { from: 'warehouse_search', to: 'expert_review', role: 'warehouse_clerk' },
@@ -51,6 +55,12 @@ const SHORTAGE_TRANSITIONS: readonly ShortageTransition[] = [
   { from: 'warehouse_search', to: 'found', role: 'picker' },
   { from: 'expert_review', to: 'found', role: 'picker' },
   { from: 'customer_call', to: 'found', role: 'picker' },
+  // El picker registra la respuesta del cliente a la llamada (REQUISITOS 7.4).
+  { from: 'customer_call', to: 'customer_decided', role: 'picker' },
+  // Si el cliente cancela todo el pedido, los demás casos abiertos del pedido se cierran.
+  { from: 'warehouse_search', to: 'order_cancelled', role: 'picker' },
+  { from: 'expert_review', to: 'order_cancelled', role: 'picker' },
+  { from: 'customer_call', to: 'order_cancelled', role: 'picker' },
 ];
 
 /** Lo que el experto puede decidir en esta etapa (REQUISITOS 7.3). */
@@ -63,6 +73,31 @@ export const EXPERT_DECISION_STATUSES: Record<ExpertDecision, ShortageStatus> = 
   continue_search: 'warehouse_search',
   authorize_call: 'customer_call',
 };
+
+/** Lo que el cliente puede responder en la llamada (REQUISITOS 7.4). */
+export const CUSTOMER_RESPONSES = [
+  'accept_available',
+  'omit',
+  'substitute',
+  'add_product',
+  'cancel_order',
+] as const;
+
+export type CustomerResponse = (typeof CUSTOMER_RESPONSES)[number];
+
+export const CUSTOMER_RESPONSE_LABELS: Record<CustomerResponse, string> = {
+  accept_available: 'Acepta lo disponible',
+  omit: 'Omitir el producto',
+  substitute: 'Sustituir por otro producto',
+  add_product: 'Acepta lo disponible y agrega otro producto',
+  cancel_order: 'Cancelar todo el pedido',
+};
+
+/** Respuestas que suman un producto nuevo al pedido: el picker indica su código y cantidad. */
+export const RESPONSES_WITH_NEW_PRODUCT: readonly CustomerResponse[] = [
+  'substitute',
+  'add_product',
+];
 
 /** Indica si un usuario con ese rol puede llevar un faltante del estado `from` al estado `to`. */
 export function canShortageTransition(
