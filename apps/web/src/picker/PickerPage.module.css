@@ -169,6 +169,26 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Estado del faltante del producto y botón para reportarlo (REQUISITOS 7.1). */
+.shortageRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.shortageStatus {
+  color: var(--color-warning);
+  font-size: 0.875rem;
+}
+
+/* Un caso encontrado es una buena noticia: se muestra con el color principal. */
+.shortageFound {
+  color: var(--color-primary);
+  font-size: 0.875rem;
+}
+
 .actionBar {
   position: fixed;
   right: 0;

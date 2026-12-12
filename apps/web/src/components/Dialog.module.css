@@ -1,5 +1,6 @@
-/* Diálogo para pausar un pedido (REQUISITOS 6.2). Lo usan el picker en el celular y el asignador
-   en la computadora: opciones altas para el pulgar y un ancho máximo para la pantalla grande. */
+/* Diálogos de la app: pausar un pedido (REQUISITOS 6.2) y reportar un faltante (REQUISITOS 7.1).
+   Se usan en el celular y en la computadora: opciones altas para el pulgar y un ancho máximo para
+   la pantalla grande. */
 .dialog {
   width: min(100% - 24px, 480px);
   padding: 16px;

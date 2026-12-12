@@ -139,6 +139,39 @@ describe('conexión de tiempo real', () => {
     await pickerNotice;
   });
 
+  it('al reportar un faltante avisa al almacenero, y al responderlo avisa al picker', async () => {
+    const dispatcherCookie = await loginAs(server.baseUrl, 'asignador', DEMO_PASSWORD);
+    const pickerCookie = await loginAs(server.baseUrl, 'picker1', DEMO_PASSWORD);
+    const clerkCookie = await loginAs(server.baseUrl, 'almacenero', DEMO_PASSWORD);
+    await post(dispatcherCookie, `/api/dispatcher/orders/${ORDER_ID}/assign`, {
+      pickerId: PICKER_1,
+      confirmEarlierWindow: true,
+    });
+    await post(pickerCookie, '/api/picker/order/confirm', { orderId: ORDER_ID });
+    const item = await pool.query<{ id: number }>(
+      'SELECT id FROM order_items WHERE order_id = $1 ORDER BY id LIMIT 1',
+      [ORDER_ID],
+    );
+
+    const clerkSocket = await connectAs('almacenero');
+    const clerkNotice = nextOrderNotice(clerkSocket);
+    const reported = await post(
+      pickerCookie,
+      `/api/picker/order/items/${item.rows[0]!.id}/shortage`,
+      {
+        reason: 'not_enough_on_shelf',
+      },
+    );
+    expect(reported.status).toBe(201);
+    await clerkNotice;
+
+    const pickerSocket = await connectAs('picker1');
+    const pickerNotice = nextOrderNotice(pickerSocket);
+    const { id } = (await reported.json()) as { id: number };
+    expect((await post(clerkCookie, `/api/warehouse/shortages/${id}/found`, {})).status).toBe(204);
+    await pickerNotice;
+  });
+
   it('al cerrar sesión, corta las conexiones de esa sesión', async () => {
     const cookie = await loginAs(server.baseUrl, 'asignador', DEMO_PASSWORD);
     const socket = openSocket(cookie);

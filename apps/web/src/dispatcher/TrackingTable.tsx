@@ -42,7 +42,15 @@ export function TrackingTable({ orders, now, isBusy, onUnassign, onPause }: Trac
               </td>
               <td>{order.pickerName}</td>
               <td>{formatWindow(order.windowStart)}</td>
-              <td>{ORDER_STATUS_LABELS[order.status]}</td>
+              <td>
+                {ORDER_STATUS_LABELS[order.status]}
+                {/* Explica por qué un pedido no avanza (REQUISITOS 7.6). */}
+                {order.openShortages > 0 && (
+                  <span className={styles.shortageBadge}>
+                    {order.openShortages === 1 ? '1 faltante' : `${order.openShortages} faltantes`}
+                  </span>
+                )}
+              </td>
               <td>
                 <ProgressBar done={order.pickedUnits} total={order.totalUnits} />
               </td>

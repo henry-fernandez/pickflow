@@ -18,14 +18,35 @@ function makeOrder(): PickerOrder {
       {
         name: 'Lácteos',
         items: [
-          { id: 10, productCode: 'L-1', productName: 'Leche', quantity: 3, pickedQuantity: 3 },
-          { id: 11, productCode: 'L-2', productName: 'Yogur', quantity: 2, pickedQuantity: 0 },
+          {
+            id: 10,
+            productCode: 'L-1',
+            productName: 'Leche',
+            quantity: 3,
+            pickedQuantity: 3,
+            shortage: null,
+          },
+          {
+            id: 11,
+            productCode: 'L-2',
+            productName: 'Yogur',
+            quantity: 2,
+            pickedQuantity: 0,
+            shortage: null,
+          },
         ],
       },
       {
         name: 'Limpieza',
         items: [
-          { id: 20, productCode: 'P-1', productName: 'Jabón', quantity: 1, pickedQuantity: 1 },
+          {
+            id: 20,
+            productCode: 'P-1',
+            productName: 'Jabón',
+            quantity: 1,
+            pickedQuantity: 1,
+            shortage: null,
+          },
         ],
       },
     ],

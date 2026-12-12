@@ -8,7 +8,7 @@ import {
   type PauseReason,
 } from '@pickflow/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import styles from './PauseOrderDialog.module.css';
+import styles from './Dialog.module.css';
 
 type PauseOrderDialogProps = {
   orderId: number;

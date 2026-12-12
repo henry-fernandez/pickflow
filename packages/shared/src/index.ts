@@ -6,5 +6,6 @@ export * from './orderStatus.ts';
 export * from './realtime.ts';
 export * from './roles.ts';
 export * from './schemas.ts';
+export * from './shortages.ts';
 export * from './timeWindow.ts';
 export * from './users.ts';

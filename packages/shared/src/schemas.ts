@@ -2,6 +2,7 @@
 // La API los usa para rechazar datos inválidos (AGENTS 5) y el frontend, para validar formularios.
 import { z } from 'zod';
 import { PAUSE_REASONS } from './orderPause.ts';
+import { SHORTAGE_REASONS } from './shortages.ts';
 
 export const loginSchema = z.object({
   username: z.string().trim().min(1, 'Ingresa tu usuario'),
@@ -72,3 +73,10 @@ export const dispatcherPauseOrderSchema = pauseDetailsSchema.extend({
   pickerId: z.number().int().positive(),
 });
 export type DispatcherPauseOrderInput = z.input<typeof dispatcherPauseOrderSchema>;
+
+// El picker reporta un faltante (REQUISITOS 7.1). El producto va en la URL; las unidades
+// encontradas, el stock y la cantidad pedida los completa la API.
+export const reportShortageSchema = z.object({
+  reason: z.enum(SHORTAGE_REASONS, 'Elige por qué falta el producto'),
+});
+export type ReportShortageInput = z.infer<typeof reportShortageSchema>;

@@ -14,6 +14,7 @@ import { withTransaction } from './transaction.ts';
 
 const ORDERS_PER_WINDOW = 3;
 const LARGE_ORDER_PROBABILITY = 0.2;
+const ZERO_STOCK_PROBABILITY = 0.15;
 
 export async function seedDemoData(pool: pg.Pool, demoPassword: string, now: Date): Promise<void> {
   const passwordHash = await hashPassword(demoPassword);
@@ -28,7 +29,8 @@ export async function seedDemoData(pool: pg.Pool, demoPassword: string, now: Dat
 async function deleteAllData(client: pg.PoolClient): Promise<void> {
   // RESTART IDENTITY vuelve a numerar los ids desde 1, para que la demo sea predecible.
   await client.query(`
-    TRUNCATE order_events, order_items, orders, sessions, products, sections, users
+    TRUNCATE shortage_events, shortages, order_events, order_items, orders, sessions, products,
+      sections, users
     RESTART IDENTITY
   `);
 }
@@ -54,13 +56,22 @@ async function insertCatalog(client: pg.PoolClient): Promise<number[]> {
 
     for (const productName of section.products) {
       const productResult = await client.query<{ id: number }>(
-        'INSERT INTO products (code, name, section_id) VALUES ($1, $2, $3) RETURNING id',
-        [makeProductCode(productIds.length + 1), productName, sectionId],
+        `INSERT INTO products (code, name, section_id, system_stock)
+         VALUES ($1, $2, $3, $4) RETURNING id`,
+        [makeProductCode(productIds.length + 1), productName, sectionId, makeSystemStock()],
       );
       productIds.push(productResult.rows[0]!.id);
     }
   }
   return productIds;
+}
+
+/**
+ * Stock del sistema inventado. Algunos productos quedan en 0, para que la demo tenga faltantes
+ * con y sin stock registrado.
+ */
+function makeSystemStock(): number {
+  return Math.random() < ZERO_STOCK_PROBABILITY ? 0 : randomInteger(1, 40);
 }
 
 /** Código de 13 dígitos con forma de código de barras; es inventado. */

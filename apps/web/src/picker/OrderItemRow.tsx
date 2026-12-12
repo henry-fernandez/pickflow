@@ -1,7 +1,14 @@
 // Un producto del pedido con sus botones para marcar unidades: quitar una, agregar una o todas.
-// El marcado es por unidades, "3 de 5" (REQUISITOS 6).
-import type { PickerOrderItem } from '@pickflow/shared';
+// El marcado es por unidades, "3 de 5" (REQUISITOS 6). Si falta, se reporta desde aquí y se ve en
+// qué va el caso (REQUISITOS 7.1).
+import { OPEN_SHORTAGE_STATUSES, type PickerOrderItem } from '@pickflow/shared';
 import styles from './PickerPage.module.css';
+
+const SHORTAGE_MESSAGES = {
+  warehouse_search: 'Faltante: el almacenero lo está buscando…',
+  found: 'Encontrado en el almacén: el almacenero te lo entrega.',
+  expert_review: 'No se encontró en el almacén: lo evalúa el experto.',
+} as const;
 
 type OrderItemRowProps = {
   item: PickerOrderItem;
@@ -9,10 +16,24 @@ type OrderItemRowProps = {
   // la API de uno en uno y en orden) y mientras se cierra el pedido.
   isDisabled: boolean;
   onChangeQuantity: (item: PickerOrderItem, pickedQuantity: number) => void;
+  onReportShortage: (item: PickerOrderItem) => void;
 };
 
-export function OrderItemRow({ item, isDisabled, onChangeQuantity }: OrderItemRowProps) {
+export function OrderItemRow({
+  item,
+  isDisabled,
+  onChangeQuantity,
+  onReportShortage,
+}: OrderItemRowProps) {
   const isComplete = item.pickedQuantity === item.quantity;
+  const hasOpenShortage =
+    item.shortage !== null && OPEN_SHORTAGE_STATUSES.includes(item.shortage.status);
+  // Un caso encontrado deja de mostrarse cuando el picker ya marcó todas las unidades, o si las
+  // encontró él mismo: no hay nada que esperar del almacén.
+  const isSettled =
+    item.shortage?.status === 'found' && (isComplete || item.shortage.foundByPicker);
+  const shortageMessage =
+    item.shortage && !isSettled ? SHORTAGE_MESSAGES[item.shortage.status] : null;
 
   return (
     <li className={isComplete ? `${styles.item} ${styles.itemComplete}` : styles.item}>
@@ -53,6 +74,30 @@ export function OrderItemRow({ item, isDisabled, onChangeQuantity }: OrderItemRo
           Todas
         </button>
       </div>
+
+      {(shortageMessage || !isComplete) && (
+        <div className={styles.shortageRow}>
+          <span
+            className={
+              item.shortage?.status === 'found' ? styles.shortageFound : styles.shortageStatus
+            }
+            role="status"
+          >
+            {shortageMessage}
+          </span>
+          {!isComplete && !hasOpenShortage && (
+            <button
+              className="button"
+              type="button"
+              aria-label={`Reportar faltante de ${item.productName}`}
+              disabled={isDisabled}
+              onClick={() => onReportShortage(item)}
+            >
+              Faltante
+            </button>
+          )}
+        </div>
+      )}
     </li>
   );
 }

@@ -29,6 +29,7 @@ export async function listPendingOrders(pool: pg.Pool): Promise<PendingOrder[]> 
     productCount: number;
     pickedUnits: number;
     totalUnits: number;
+    openShortages: number;
     pauseReason: PauseReason | null;
     pauseComment: string | null;
     pausedByName: string | null;
@@ -40,6 +41,9 @@ export async function listPendingOrders(pool: pg.Pool): Promise<PendingOrder[]> 
             count(order_items.id)::int AS "productCount",
             sum(order_items.picked_quantity)::int AS "pickedUnits",
             sum(order_items.quantity)::int AS "totalUnits",
+            (SELECT count(*)::int FROM shortages
+             WHERE shortages.order_id = orders.id
+               AND shortages.status IN ('warehouse_search', 'expert_review')) AS "openShortages",
             last_pause.pause_reason AS "pauseReason",
             last_pause.pause_comment AS "pauseComment",
             last_pause.paused_by_name AS "pausedByName"
@@ -68,6 +72,7 @@ export async function listPendingOrders(pool: pg.Pool): Promise<PendingOrder[]> 
     isLarge: isLargeOrder(row.productCount),
     pickedUnits: row.pickedUnits,
     totalUnits: row.totalUnits,
+    openShortages: row.openShortages,
     pause:
       row.pauseReason === null
         ? null
@@ -92,10 +97,14 @@ export async function listTrackedOrders(pool: pg.Pool, now: Date): Promise<Track
     closedAt: Date | null;
     pickedUnits: number;
     totalUnits: number;
+    openShortages: number;
   }>(
     `SELECT orders.id,
             orders.customer_name AS "customerName",
             orders.status,
+            (SELECT count(*)::int FROM shortages
+             WHERE shortages.order_id = orders.id
+               AND shortages.status IN ('warehouse_search', 'expert_review')) AS "openShortages",
             users.id AS "pickerId",
             users.display_name AS "pickerName",
             orders.window_start AS "windowStart",
@@ -126,6 +135,7 @@ export async function listTrackedOrders(pool: pg.Pool, now: Date): Promise<Track
       pickedUnits: row.pickedUnits,
       totalUnits: row.totalUnits,
       isBurned: isBurned(closingDeadline, row.closedAt, now),
+      openShortages: row.openShortages,
     };
   });
 }

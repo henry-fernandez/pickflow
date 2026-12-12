@@ -1,7 +1,7 @@
 // Pantalla del picker (REQUISITOS 6): espera un pedido, lo confirma, marca las unidades por
 // sección y lo cierra o lo pausa (REQUISITOS 6.2). Si el asignador le pausa o le quita el pedido,
 // se le avisa. Se usa en el celular, con una mano (REQUISITOS 9).
-import type { PauseReason, PickerOrderItem } from '@pickflow/shared';
+import type { PauseReason, PickerOrderItem, ShortageReason } from '@pickflow/shared';
 import { useState } from 'react';
 import { ApiError, apiRequest } from '../api.ts';
 import { AppHeader } from '../components/AppHeader.tsx';
@@ -86,6 +86,12 @@ export function PickerPage() {
     });
   }
 
+  function handleReportShortage(item: PickerOrderItem, reason: ShortageReason) {
+    void runAction(() =>
+      apiRequest('POST', `/api/picker/order/items/${item.id}/shortage`, { reason }),
+    );
+  }
+
   /**
    * Muestra el cambio al instante y lo guarda en la API. Si falla, vuelve a mostrar la cantidad
    * anterior: nunca se aparenta haber guardado una marca (REQUISITOS 9). Luego recarga el pedido,
@@ -130,6 +136,7 @@ export function PickerPage() {
         isBusy={isBusy}
         onChangeQuantity={(item, quantity) => void changePickedQuantity(item, quantity)}
         onPause={handlePause}
+        onReportShortage={handleReportShortage}
         onClose={handleClose}
       />
     );

@@ -1,5 +1,6 @@
 // Rutas del asignador, montadas en /api/dispatcher: consultar pedidos y pickers, y asignar,
-// desasignar o pausar pedidos. Todas exigen el rol de asignador. Tras cada cambio se avisa en tiempo real.
+// desasignar o pausar pedidos. Todas exigen el rol de asignador. Tras cada cambio se avisa en tiempo real,
+// también al almacenero: a quién entregar un faltante encontrado depende de quién tiene el pedido.
 import {
   assignOrderSchema,
   dispatcherPauseOrderSchema,
@@ -40,7 +41,7 @@ export function createDispatcherRouter(pool: pg.Pool, notifier: RealtimeNotifier
       confirmEarlierWindow: input.confirmEarlierWindow,
     });
     // Se avisa después de guardar: quien vuelva a pedir los datos ya ve el cambio.
-    notifier.ordersChanged([input.pickerId]);
+    notifier.shortagesChanged([input.pickerId]);
     res.status(204).end();
   });
 
@@ -52,7 +53,7 @@ export function createDispatcherRouter(pool: pg.Pool, notifier: RealtimeNotifier
       dispatcherId: res.locals.user!.id,
       shownPickerId: input.pickerId,
     });
-    notifier.ordersChanged([previousPickerId]);
+    notifier.shortagesChanged([previousPickerId]);
     res.status(204).end();
   });
 
@@ -67,7 +68,7 @@ export function createDispatcherRouter(pool: pg.Pool, notifier: RealtimeNotifier
       comment: input.comment,
     });
     // El picker recibe el aviso al instante: así nunca pierde un pedido sin saberlo (REQUISITOS 6.2).
-    notifier.ordersChanged([previousPickerId]);
+    notifier.shortagesChanged([previousPickerId]);
     res.status(204).end();
   });
 

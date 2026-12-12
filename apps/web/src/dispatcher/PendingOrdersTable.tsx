@@ -90,6 +90,11 @@ function PendingOrderRow({ order, freePickers, now, isBusy, onAssign }: PendingO
             </span>
           </span>
         )}
+        {order.openShortages > 0 && (
+          <span className={styles.shortageBadge}>
+            {order.openShortages === 1 ? '1 faltante' : `${order.openShortages} faltantes`}
+          </span>
+        )}
       </td>
       <td>{formatWindow(order.windowStart)}</td>
       <td>{formatStoreTime(new Date(order.closingDeadline))}</td>

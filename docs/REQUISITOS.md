@@ -97,7 +97,9 @@ El picker puede pausar el pedido que está armando, por ejemplo cuando arma un d
 
 ### 7.1 Reporte
 
-El picker reporta el faltante desde el producto. El reporte incluye automáticamente el producto, el stock del sistema y la cantidad pedida; el picker puede adjuntar una foto y, si aplica, cuántas unidades encontró o si estaban vencidas o dañadas.
+El picker reporta el faltante desde el producto. El reporte incluye automáticamente el producto, el stock del sistema, la cantidad pedida y las unidades que el picker ya marcó como encontradas; el picker indica si faltan unidades en el estante o si estaban vencidas o dañadas. Adjuntar una foto llega en la etapa 3.
+
+Un producto tiene como máximo un faltante abierto a la vez.
 
 Unidades vencidas o dañadas cuentan como no disponibles: si eran las únicas, el caso se trata como faltante total.
 
@@ -153,7 +155,17 @@ Con la autorización, el picker llama al cliente y le informa el faltante (por e
 
 ### 7.6 Cierre del caso
 
-Al resolverse, el caso genera **automáticamente el comentario del pedido** (por ejemplo, «Cliente omitió Leche X: solo había 3 de 5 unidades»). El asignador ve el historial completo: cada paso, quién lo hizo y a qué hora.
+Al resolverse, el caso genera **automáticamente el comentario del pedido** (por ejemplo, «Cliente omitió Leche X: solo había 3 de 5 unidades»). El asignador ve el historial completo: cada paso, quién lo hizo y a qué hora. Mientras tanto, en el seguimiento ve cuántos faltantes abiertos tiene cada pedido.
+
+### 7.7 Estados del faltante
+
+| Estado                    | Código             | Puede pasar a                          | Quién hace el cambio |
+| ------------------------- | ------------------ | -------------------------------------- | -------------------- |
+| Buscando en almacén       | `warehouse_search` | Encontrado o En evaluación del experto | Almacenero           |
+| Encontrado                | `found`            | — (caso cerrado)                       | —                    |
+| En evaluación del experto | `expert_review`    | Se define con la sección 7.3           | Experto              |
+
+El faltante nace en **Buscando en almacén** cuando el picker lo reporta. Si después el picker encuentra las unidades por su cuenta y completa el producto, el caso abierto pasa solo a **Encontrado**. Un pedido no se cierra con faltantes abiertos. Cada cambio queda en el historial del caso con usuario y hora.
 
 ## 8. Pedidos con apoyo
 
@@ -174,7 +186,7 @@ Cada etapa termina con la app desplegada y funcionando.
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1. Pedido del picker** | Cuentas y roles, catálogo ficticio, asignación de pedidos con orden por ventana, lista por secciones y en orden de recorrido, marcado manual con progreso persistente, cierre del pedido, cuenta regresiva hasta la hora límite. El panel del asignador se actualiza cada pocos segundos; el tiempo real con Socket.IO llega en la etapa 2. |
 | **2. Faltantes**         | Pausar y reanudar pedidos (sección 6.2). Flujo completo de la sección 7 con los cinco roles, notificaciones en tiempo real, panel del experto con diagnóstico sugerido, historial y comentario automático.                                                                                                                                  |
-| **3. Mejoras**           | Escaneo de códigos de barras con la cámara, buscador del catálogo para sustituciones, pedidos con apoyo (sección 8), métricas de tiempo por pedido.                                                                                                                                                                                         |
+| **3. Mejoras**           | Escaneo de códigos de barras con la cámara, foto en el reporte de faltantes, buscador del catálogo para sustituciones, pedidos con apoyo (sección 8), métricas de tiempo por pedido.                                                                                                                                                        |
 
 ## 11. Fuera de alcance
 

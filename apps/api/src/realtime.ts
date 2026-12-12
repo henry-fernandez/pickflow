@@ -13,6 +13,8 @@ import { findSession, hashToken } from './auth/sessions.ts';
 export type RealtimeNotifier = {
   /** Avisa a los asignadores y a los pickers indicados (los afectados por el cambio). */
   ordersChanged(pickerIds: number[]): void;
+  /** Como ordersChanged, y además avisa a los almaceneros: cambió algún faltante. */
+  shortagesChanged(pickerIds: number[]): void;
   /** Corta las conexiones de una sesión que se cerró: sin sesión no hay avisos. */
   sessionClosed(token: string): void;
 };
@@ -20,6 +22,7 @@ export type RealtimeNotifier = {
 /** No avisa a nadie. Lo usan las pruebas que no necesitan tiempo real. */
 export const silentNotifier: RealtimeNotifier = {
   ordersChanged: () => {},
+  shortagesChanged: () => {},
   sessionClosed: () => {},
 };
 
@@ -93,6 +96,14 @@ export function createRealtimeNotifier(io: Server): RealtimeNotifier {
   return {
     ordersChanged(pickerIds) {
       const rooms = [roleRoom('dispatcher'), ...pickerIds.map(pickerRoom)];
+      io.to(rooms).emit(ORDERS_CHANGED_EVENT);
+    },
+    shortagesChanged(pickerIds) {
+      const rooms = [
+        roleRoom('dispatcher'),
+        roleRoom('warehouse_clerk'),
+        ...pickerIds.map(pickerRoom),
+      ];
       io.to(rooms).emit(ORDERS_CHANGED_EVENT);
     },
     sessionClosed(token) {

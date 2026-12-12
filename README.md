@@ -2,7 +2,7 @@
 
 Aplicación web para coordinar el armado de pedidos online en un supermercado: el picker arma el pedido desde su celular, y cuando falta un producto, el caso pasa por el almacén, el experto y el cliente sin salir de la app.
 
-> **Estado:** etapa 1 terminada y desplegada en [pickflow-mru3.onrender.com](https://pickflow-mru3.onrender.com) (usuarios de demostración más abajo; la primera visita puede tardar cerca de un minuto). Etapa 2 en curso: ya se pueden pausar y reanudar pedidos, y las pantallas se actualizan en tiempo real. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
+> **Estado:** etapa 1 terminada y desplegada en [pickflow-mru3.onrender.com](https://pickflow-mru3.onrender.com) (usuarios de demostración más abajo; la primera visita puede tardar cerca de un minuto). Etapa 2 en curso: ya se pueden pausar y reanudar pedidos, las pantallas se actualizan en tiempo real y el picker reporta faltantes que el almacenero busca. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
 
 ## Por qué existe
 
@@ -16,7 +16,7 @@ PickFlow nace de esas observaciones.
 
 ## Qué hace
 
-Ya están la pantalla del picker, el panel del asignador, la pausa de pedidos y el tiempo real. Los faltantes y el apoyo al experto llegan con el resto de la etapa 2.
+Ya están la pantalla del picker, el panel del asignador, la pausa de pedidos, el tiempo real y el reporte de faltantes con la búsqueda en almacén. Los faltantes y el apoyo al experto llegan con el resto de la etapa 2.
 
 - **Picker:** pedido agrupado por secciones y en orden de recorrido, progreso que nunca se pierde y cuenta regresiva hasta la hora límite del pedido.
 - **Faltantes como casos con estados:** reporte, búsqueda en almacén, evaluación del experto, llamada al cliente y cierre, con notificaciones en tiempo real e historial completo.
@@ -64,11 +64,12 @@ Antes del primer `pnpm db:up`, cambia la contraseña en `.env` (en `POSTGRES_PAS
 
 `pnpm db:seed` crea estos usuarios, todos con la contraseña de `DEMO_PASSWORD` en `.env` (por defecto, `demo1234`). También crea un catálogo de 8 secciones y 20 pedidos, tres por ventana horaria desde la primera cuya hora límite no pasó. Si quedan pocas ventanas, los pedidos que sobran van a la última; si ya pasaron todas las horas límite de hoy, se usan las ventanas de mañana. Conviene ejecutarlo justo antes de una demostración.
 
-| Usuario                                    | Rol         | Qué puede hacer hoy                                      |
-| ------------------------------------------ | ----------- | -------------------------------------------------------- |
-| `asignador`                                | Asignador   | Asignar, desasignar y pausar pedidos, y seguir su avance |
-| `picker1`, `picker2`, `picker3`, `picker4` | Picker      | Confirmar, marcar unidades, pausar y cerrar su pedido    |
-| `almacenero`, `experto`, `apoyo`           | Otros roles | Entran, pero sus pantallas llegan en la etapa 2          |
+| Usuario                                    | Rol         | Qué puede hacer hoy                                                       |
+| ------------------------------------------ | ----------- | ------------------------------------------------------------------------- |
+| `asignador`                                | Asignador   | Asignar, desasignar y pausar pedidos, y seguir su avance                  |
+| `picker1`, `picker2`, `picker3`, `picker4` | Picker      | Confirmar, marcar unidades, reportar faltantes, pausar y cerrar su pedido |
+| `almacenero`                               | Almacenero  | Buscar los faltantes reportados y responder si los encontró               |
+| `experto`, `apoyo`                         | Otros roles | Entran, pero sus pantallas llegan con los próximos pasos de la etapa 2    |
 
 Para probar el flujo completo:
 
@@ -78,6 +79,7 @@ Para probar el flujo completo:
 4. Marca todas las unidades (el pedido solo se cierra completo) y ciérralo: el asignador lo ve cerrado al instante, a tiempo o quemado.
 5. Para probar la pausa, en otro pedido marca algunas unidades y toca **Pausar**: el pedido vuelve a la lista del asignador con su motivo y su avance, y cualquier picker puede continuarlo. Con un pedido en armado, el picker no puede salir hasta pausarlo o cerrarlo.
 6. El asignador también puede pausar un pedido en armado desde **Seguimiento** (por ejemplo, si el picker se fue sin pausarlo): el picker ve el aviso al instante.
+7. Para probar un faltante, toca **Faltante** en un producto incompleto y elige el motivo. Entra como `almacenero` en otro navegador: el caso aparece al instante y, al responder **Encontrado** o **No encontrado**, el picker ve el resultado en el producto. El asignador ve en **Seguimiento** cuántos faltantes abiertos tiene el pedido.
 
 | Comando                       | Qué hace                                                  |
 | ----------------------------- | --------------------------------------------------------- |

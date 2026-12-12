@@ -4,8 +4,8 @@ import type { Role } from '@pickflow/shared';
 export const ROLE_HOME_PATHS: Record<Role, string> = {
   dispatcher: '/dispatcher',
   picker: '/picker',
-  // Almacenero, experto y área de apoyo trabajan en el flujo de faltantes (etapa 2).
-  warehouse_clerk: '/not-available',
+  warehouse_clerk: '/warehouse',
+  // Experto y área de apoyo trabajan en los pasos del flujo de faltantes que llegan después.
   expert: '/not-available',
   support_area: '/not-available',
 };

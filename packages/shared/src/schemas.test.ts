@@ -4,6 +4,7 @@ import {
   loginSchema,
   PAUSE_COMMENT_MAX_LENGTH,
   pauseOrderSchema,
+  reportShortageSchema,
   updatePickedQuantitySchema,
 } from './schemas.ts';
 
@@ -76,5 +77,19 @@ describe('pauseOrderSchema', () => {
     expect(pauseOrderSchema.safeParse({ orderId: 1, reason: 'other', comment }).success).toBe(
       false,
     );
+  });
+});
+
+describe('reportShortageSchema', () => {
+  it('acepta los motivos de la lista', () => {
+    expect(reportShortageSchema.parse({ reason: 'expired_or_damaged' })).toEqual({
+      reason: 'expired_or_damaged',
+    });
+  });
+
+  it('rechaza un motivo que no está en la lista', () => {
+    const result = reportShortageSchema.safeParse({ reason: 'perdido' });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe('Elige por qué falta el producto');
   });
 });

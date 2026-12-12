@@ -10,6 +10,7 @@ import {
   recordOrderEvent,
   type LockedOrder,
 } from './orderTransitions.ts';
+import { hasOpenShortage, resolveShortageFoundByPicker } from '../shortages/shortageTransitions.ts';
 import { savePause } from './pausing.ts';
 import { requireActiveOrderId } from './pickerQueries.ts';
 
@@ -51,13 +52,19 @@ type PickedQuantityChange = {
  * guardada sigue siendo la que el picker veía; si no, su pantalla está desactualizada (o la
  * petición se repitió) y guardar podría perder o duplicar una unidad.
  */
+/**
+ * Qué pasó con el faltante del producto al marcarlo: se cerró solo, sigue abierto (el almacenero ve
+ * cuántas unidades faltan ahora) o el producto no tiene faltante abierto.
+ */
+export type ShortageEffect = 'resolved' | 'open' | 'none';
+
 export async function updatePickedQuantity(
   pool: pg.Pool,
   pickerId: number,
   change: PickedQuantityChange,
-): Promise<void> {
+): Promise<ShortageEffect> {
   const { itemId, previousPickedQuantity, pickedQuantity } = change;
-  await withTransaction(pool, async (client) => {
+  return withTransaction(pool, async (client) => {
     // Bloquear el pedido evita que se cierre mientras se está cambiando una cantidad.
     const order = await lockPickerOrder(client, pickerId);
     if (order.status === 'assigned') {
@@ -84,6 +91,14 @@ export async function updatePickedQuantity(
        WHERE id = $1`,
       [itemId, pickedQuantity, pickerId],
     );
+    // Si el producto quedó completo, un faltante abierto ya no tiene sentido (REQUISITOS 7.7).
+    if (pickedQuantity === item.quantity) {
+      if (await resolveShortageFoundByPicker(client, itemId, pickerId)) {
+        return 'resolved';
+      }
+      return 'none';
+    }
+    return (await hasOpenShortage(client, itemId)) ? 'open' : 'none';
   });
 }
 
@@ -127,6 +142,15 @@ export async function closeOrder(pool: pg.Pool, pickerId: number, orderId: numbe
     if (missing.rows.length > 0) {
       throw new HttpError(409, 'Faltan unidades por recoger');
     }
+    // Un pedido no se cierra con faltantes abiertos (REQUISITOS 7.7).
+    const openShortages = await client.query(
+      `SELECT 1 FROM shortages
+       WHERE order_id = $1 AND status IN ('warehouse_search', 'expert_review')`,
+      [order.id],
+    );
+    if (openShortages.rows.length > 0) {
+      throw new HttpError(409, 'El pedido tiene faltantes abiertos');
+    }
 
     await client.query(`UPDATE orders SET status = 'closed', closed_at = now() WHERE id = $1`, [
       order.id,
@@ -164,7 +188,7 @@ async function findOrderItem(
  * desasignado y dado a otro picker; por eso se revisa de nuevo que siga siendo suyo. Si se indica
  * el pedido que el picker tiene en pantalla, también se exige que sea ese.
  */
-async function lockPickerOrder(
+export async function lockPickerOrder(
   client: pg.PoolClient,
   pickerId: number,
   expectedOrderId?: number,

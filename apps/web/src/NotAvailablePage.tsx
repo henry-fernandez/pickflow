@@ -1,5 +1,5 @@
-// Pantalla para almacenero, experto y área de apoyo: sus tareas son parte del flujo de
-// faltantes, que llega en la etapa 2 (REQUISITOS 10).
+// Pantalla para experto y área de apoyo: sus tareas son pasos del flujo de faltantes que todavía
+// no están (REQUISITOS 10).
 import { AppHeader } from './components/AppHeader.tsx';
 
 export function NotAvailablePage() {

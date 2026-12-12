@@ -1,6 +1,7 @@
 // Forma de las respuestas de la API que usa el frontend.
 // Las fechas viajan como texto ISO 8601, porque JSON no tiene un tipo de fecha.
 import type { PauseReason } from './orderPause.ts';
+import type { ShortageReason, ShortageStatus } from './shortages.ts';
 import type { OrderStatus } from './orderStatus.ts';
 
 /** Respuesta de error de la API. `code` aparece solo en los casos que el frontend trata aparte. */
@@ -23,6 +24,8 @@ export type PendingOrder = {
   isLarge: boolean;
   pickedUnits: number;
   totalUnits: number;
+  /** Faltantes sin resolver: un pedido pausado puede tener uno esperando (REQUISITOS 6.2). */
+  openShortages: number;
   /** Datos de la última pausa y quién la hizo (picker o asignador); null si está pendiente. */
   pause: { reason: PauseReason; comment: string | null; pausedByName: string } | null;
 };
@@ -40,6 +43,8 @@ export type TrackedOrder = {
   pickedUnits: number;
   totalUnits: number;
   isBurned: boolean;
+  /** Faltantes sin resolver del pedido (REQUISITOS 7.6). */
+  openShortages: number;
 };
 
 /** Producto del pedido tal como lo ve el picker. */
@@ -49,6 +54,8 @@ export type PickerOrderItem = {
   productName: string;
   quantity: number;
   pickedQuantity: number;
+  /** Último faltante reportado de este producto en el pedido, o null si no tiene. */
+  shortage: { status: ShortageStatus; reason: ShortageReason; foundByPicker: boolean } | null;
 };
 
 /** Sección de la tienda con los productos del pedido que hay que recoger en ella. */
@@ -80,4 +87,27 @@ export type PickerSummary = {
     pickedUnits: number;
     totalUnits: number;
   } | null;
+};
+
+/**
+ * Faltante que el almacenero debe buscar (REQUISITOS 7.2). Se ordenan por la hora límite del
+ * pedido: el más urgente primero.
+ */
+export type WarehouseShortage = {
+  id: number;
+  orderId: number;
+  /** Picker que tiene ahora el pedido, a quien se entrega lo encontrado; null si está pausado. */
+  pickerName: string | null;
+  productName: string;
+  productCode: string;
+  sectionName: string;
+  reason: ShortageReason;
+  requestedQuantity: number;
+  /** Unidades que el picker había marcado al reportar. */
+  foundUnits: number;
+  /** Unidades marcadas ahora: el picker pudo encontrar más después de reportar. */
+  pickedQuantity: number;
+  systemStock: number;
+  closingDeadline: string;
+  reportedAt: string;
 };

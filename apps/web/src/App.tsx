@@ -7,6 +7,7 @@ import { useSession } from './auth/sessionContext.ts';
 import { DispatcherPage } from './dispatcher/DispatcherPage.tsx';
 import { NotAvailablePage } from './NotAvailablePage.tsx';
 import { PickerPage } from './picker/PickerPage.tsx';
+import { WarehousePage } from './warehouse/WarehousePage.tsx';
 
 export function App() {
   return (
@@ -29,9 +30,17 @@ export function App() {
         }
       />
       <Route
+        path="/warehouse"
+        element={
+          <RequireRole roles={['warehouse_clerk']}>
+            <WarehousePage />
+          </RequireRole>
+        }
+      />
+      <Route
         path="/not-available"
         element={
-          <RequireRole roles={['warehouse_clerk', 'expert', 'support_area']}>
+          <RequireRole roles={['expert', 'support_area']}>
             <NotAvailablePage />
           </RequireRole>
         }

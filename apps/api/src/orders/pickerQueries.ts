@@ -1,4 +1,5 @@
-// Consultas del picker: su pedido activo, con los productos agrupados por sección.
+// Consultas del picker: su pedido activo, con los productos agrupados por sección y el estado del
+// último faltante de cada producto.
 import {
   getClosingDeadline,
   type OrderStatus,
@@ -69,10 +70,30 @@ async function getItemsBySection(pool: pg.Pool, orderId: number): Promise<Picker
             products.name AS "productName",
             order_items.quantity,
             order_items.picked_quantity AS "pickedQuantity",
+            CASE WHEN last_shortage.status IS NULL THEN NULL
+                 ELSE json_build_object(
+                   'status', last_shortage.status,
+                   'reason', last_shortage.reason,
+                   'foundByPicker', last_shortage.found_by_picker
+                 )
+            END AS shortage,
             sections.name AS "sectionName"
      FROM order_items
      JOIN products ON products.id = order_items.product_id
      JOIN sections ON sections.id = products.section_id
+     -- El último faltante del producto: el abierto, si hay uno, o el último resuelto.
+     LEFT JOIN LATERAL (
+       SELECT shortages.status, shortages.reason,
+              EXISTS (
+                SELECT 1 FROM shortage_events
+                WHERE shortage_events.shortage_id = shortages.id
+                  AND shortage_events.type = 'found_by_picker'
+              ) AS found_by_picker
+       FROM shortages
+       WHERE shortages.order_item_id = order_items.id
+       ORDER BY shortages.created_at DESC, shortages.id DESC
+       LIMIT 1
+     ) AS last_shortage ON true
      WHERE order_items.order_id = $1
      ORDER BY sections.route_order, products.name`,
     [orderId],
