@@ -8,6 +8,7 @@ const SHORTAGE_MESSAGES = {
   warehouse_search: 'Faltante: el almacenero lo está buscando…',
   found: 'Encontrado en el almacén: el almacenero te lo entrega.',
   expert_review: 'No se encontró en el almacén: lo evalúa el experto.',
+  customer_call: 'El experto autorizó llamar al cliente.',
 } as const;
 
 type OrderItemRowProps = {

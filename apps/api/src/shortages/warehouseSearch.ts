@@ -4,7 +4,9 @@ import { getClosingDeadline, type ShortageReason, type WarehouseShortage } from 
 import type pg from 'pg';
 import { withTransaction } from '../db/transaction.ts';
 import {
+  assertCurrentRound,
   assertShortageTransition,
+  findPickersToNotify,
   lockShortage,
   recordShortageEvent,
 } from './shortageTransitions.ts';
@@ -25,6 +27,9 @@ export async function listWarehouseShortages(pool: pg.Pool): Promise<WarehouseSh
     systemStock: number;
     windowStart: Date;
     reportedAt: Date;
+    expertComment: string | null;
+    isRepeatSearch: boolean;
+    lastEventId: number;
   }>(
     `SELECT shortages.id,
             shortages.order_id AS "orderId",
@@ -38,7 +43,11 @@ export async function listWarehouseShortages(pool: pg.Pool): Promise<WarehouseSh
             order_items.picked_quantity AS "pickedQuantity",
             shortages.system_stock AS "systemStock",
             orders.window_start AS "windowStart",
-            shortages.created_at AS "reportedAt"
+            shortages.created_at AS "reportedAt",
+            last_expert_decision.comment AS "expertComment",
+            last_expert_decision.id IS NOT NULL AS "isRepeatSearch",
+            (SELECT max(shortage_events.id) FROM shortage_events
+             WHERE shortage_events.shortage_id = shortages.id) AS "lastEventId"
      FROM shortages
      JOIN orders ON orders.id = shortages.order_id
      JOIN order_items ON order_items.id = shortages.order_item_id
@@ -47,6 +56,15 @@ export async function listWarehouseShortages(pool: pg.Pool): Promise<WarehouseSh
      -- El picker actual del pedido, no el que reportó: a él se le entrega lo encontrado. Un pedido
      -- pausado no tiene picker.
      LEFT JOIN users ON users.id = orders.picker_id
+     -- Si el caso volvió del experto, su último pedido de seguir buscando y su comentario.
+     LEFT JOIN LATERAL (
+       SELECT shortage_events.id, shortage_events.comment
+       FROM shortage_events
+       WHERE shortage_events.shortage_id = shortages.id
+         AND shortage_events.type = 'continue_search'
+       ORDER BY shortage_events.id DESC
+       LIMIT 1
+     ) AS last_expert_decision ON true
      WHERE shortages.status = 'warehouse_search'
      ORDER BY orders.window_start, shortages.created_at, shortages.id`,
   );
@@ -61,20 +79,19 @@ export async function listWarehouseShortages(pool: pg.Pool): Promise<WarehouseSh
 /** Respuesta del almacenero: encontrado cierra el caso; no encontrado lo pasa al experto. */
 export type WarehouseOutcome = 'found' | 'not_found';
 
-/**
- * Registra la respuesta del almacenero. Devuelve los pickers a los que hay que avisar: el que
- * reportó y el que tiene ahora el pedido, si es otro (el pedido pudo pausarse y reasignarse).
- */
+/** Registra la respuesta del almacenero y devuelve los pickers a los que hay que avisar. */
 export async function respondToShortage(
   pool: pg.Pool,
   clerkId: number,
   shortageId: number,
   outcome: WarehouseOutcome,
+  lastEventId: number,
 ): Promise<number[]> {
   return withTransaction(pool, async (client) => {
     const shortage = await lockShortage(client, shortageId);
     const nextStatus = outcome === 'found' ? 'found' : 'expert_review';
     assertShortageTransition(shortage, nextStatus, 'warehouse_clerk');
+    await assertCurrentRound(client, shortageId, lastEventId);
 
     // Solo "encontrado" cierra el caso; "no encontrado" lo deja abierto para el experto.
     await client.query(
@@ -85,13 +102,6 @@ export async function respondToShortage(
     );
     await recordShortageEvent(client, { shortageId, userId: clerkId, type: outcome });
 
-    const order = await client.query<{ pickerId: number | null }>(
-      'SELECT picker_id AS "pickerId" FROM orders WHERE id = $1',
-      [shortage.orderId],
-    );
-    const currentPickerId = order.rows[0]?.pickerId;
-    return currentPickerId && currentPickerId !== shortage.reportedBy
-      ? [shortage.reportedBy, currentPickerId]
-      : [shortage.reportedBy];
+    return findPickersToNotify(client, shortage);
   });
 }

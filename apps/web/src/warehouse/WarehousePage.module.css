@@ -74,6 +74,14 @@
   font-weight: 600;
 }
 
+.expertNote {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--color-background);
+  font-size: 0.9375rem;
+}
+
 .actions {
   display: flex;
   gap: 12px;

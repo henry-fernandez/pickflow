@@ -5,6 +5,7 @@ import {
   getWindowStart,
   isBurned,
   isLargeOrder,
+  OPEN_SHORTAGE_STATUSES,
   type OrderStatus,
   type PauseReason,
   type PendingOrder,
@@ -43,7 +44,7 @@ export async function listPendingOrders(pool: pg.Pool): Promise<PendingOrder[]> 
             sum(order_items.quantity)::int AS "totalUnits",
             (SELECT count(*)::int FROM shortages
              WHERE shortages.order_id = orders.id
-               AND shortages.status IN ('warehouse_search', 'expert_review')) AS "openShortages",
+               AND shortages.status = ANY($1)) AS "openShortages",
             last_pause.pause_reason AS "pauseReason",
             last_pause.pause_comment AS "pauseComment",
             last_pause.paused_by_name AS "pausedByName"
@@ -60,6 +61,7 @@ export async function listPendingOrders(pool: pg.Pool): Promise<PendingOrder[]> 
      WHERE orders.status IN ('pending', 'paused')
      GROUP BY orders.id, last_pause.pause_reason, last_pause.pause_comment, last_pause.paused_by_name
      ORDER BY orders.window_start, orders.id`,
+    [OPEN_SHORTAGE_STATUSES],
   );
 
   return result.rows.map((row) => ({
@@ -104,7 +106,7 @@ export async function listTrackedOrders(pool: pg.Pool, now: Date): Promise<Track
             orders.status,
             (SELECT count(*)::int FROM shortages
              WHERE shortages.order_id = orders.id
-               AND shortages.status IN ('warehouse_search', 'expert_review')) AS "openShortages",
+               AND shortages.status = ANY($2)) AS "openShortages",
             users.id AS "pickerId",
             users.display_name AS "pickerName",
             orders.window_start AS "windowStart",
@@ -118,7 +120,7 @@ export async function listTrackedOrders(pool: pg.Pool, now: Date): Promise<Track
         OR (orders.status = 'closed' AND orders.closed_at >= $1)
      GROUP BY orders.id, users.id
      ORDER BY orders.window_start, orders.id`,
-    [startOfToday],
+    [startOfToday, OPEN_SHORTAGE_STATUSES],
   );
 
   return result.rows.map((row) => {

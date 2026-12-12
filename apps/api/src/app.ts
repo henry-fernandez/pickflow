@@ -8,6 +8,7 @@ import type pg from 'pg';
 import { createAuthRouter } from './auth/authRoutes.ts';
 import { createDispatcherRouter } from './orders/dispatcherRoutes.ts';
 import { createPickerRouter } from './orders/pickerRoutes.ts';
+import { createExpertRouter } from './shortages/expertRoutes.ts';
 import { createWarehouseRouter } from './shortages/warehouseRoutes.ts';
 import { loadSessionUser } from './auth/middleware.ts';
 import { isDatabaseUp } from './db/health.ts';
@@ -33,6 +34,7 @@ export function createApp(pool: pg.Pool, notifier: RealtimeNotifier = silentNoti
   app.use('/api/dispatcher', createDispatcherRouter(pool, notifier));
   app.use('/api/picker', createPickerRouter(pool, notifier));
   app.use('/api/warehouse', createWarehouseRouter(pool, notifier));
+  app.use('/api/expert', createExpertRouter(pool, notifier));
 
   // Una ruta /api desconocida responde JSON, como el resto de la API, y no la página de la web.
   app.use('/api', (_req, res) => {

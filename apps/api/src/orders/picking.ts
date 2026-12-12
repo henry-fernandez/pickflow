@@ -1,6 +1,6 @@
 // Acciones del picker sobre su pedido: confirmarlo, marcar unidades recogidas, pausarlo y cerrarlo.
 // Cada acción se guarda en el momento, dentro de una transacción (REQUISITOS 9).
-import { ORDER_STATUS_LABELS, type PauseReason } from '@pickflow/shared';
+import { OPEN_SHORTAGE_STATUSES, ORDER_STATUS_LABELS, type PauseReason } from '@pickflow/shared';
 import type pg from 'pg';
 import { withTransaction } from '../db/transaction.ts';
 import { HttpError } from '../httpErrors.ts';
@@ -145,8 +145,8 @@ export async function closeOrder(pool: pg.Pool, pickerId: number, orderId: numbe
     // Un pedido no se cierra con faltantes abiertos (REQUISITOS 7.7).
     const openShortages = await client.query(
       `SELECT 1 FROM shortages
-       WHERE order_id = $1 AND status IN ('warehouse_search', 'expert_review')`,
-      [order.id],
+       WHERE order_id = $1 AND status = ANY($2)`,
+      [order.id, OPEN_SHORTAGE_STATUSES],
     );
     if (openShortages.rows.length > 0) {
       throw new HttpError(409, 'El pedido tiene faltantes abiertos');

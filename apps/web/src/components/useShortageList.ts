@@ -1,18 +1,17 @@
-// Faltantes que el almacenero debe buscar. Se vuelven a pedir cada vez que la API avisa en tiempo
-// real que algo cambió: así un caso nuevo aparece al instante (REQUISITOS 7.2).
-import type { WarehouseShortage } from '@pickflow/shared';
+// Lista de faltantes de un rol (almacenero o experto). Se vuelve a pedir cada vez que la API avisa
+// en tiempo real que algo cambió: así un caso nuevo aparece al instante (REQUISITOS 7.2 y 7.3).
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, apiRequest } from '../api.ts';
 import { useOrdersChanged } from '../realtime.ts';
 import { usePollWhile } from '../usePollWhile.ts';
 import { useSerialRefresh } from '../useSerialRefresh.ts';
 
-export function useWarehouseShortages() {
-  const [shortages, setShortages] = useState<WarehouseShortage[] | null>(null);
+export function useShortageList<Shortage>(path: string) {
+  const [shortages, setShortages] = useState<Shortage[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
-      setShortages(await apiRequest<WarehouseShortage[]>('GET', '/api/warehouse/shortages'));
+      setShortages(await apiRequest<Shortage[]>('GET', path));
       setLoadError(null);
     } catch (error) {
       setLoadError(
@@ -20,7 +19,7 @@ export function useWarehouseShortages() {
       );
     }
     return true;
-  }, []);
+  }, [path]);
   // Las cargas van de a una, así una respuesta vieja nunca pisa una más nueva.
   const refresh = useSerialRefresh(load);
 

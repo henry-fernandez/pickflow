@@ -1,5 +1,6 @@
 // Forma de las respuestas de la API que usa el frontend.
 // Las fechas viajan como texto ISO 8601, porque JSON no tiene un tipo de fecha.
+import type { Diagnosis } from './diagnosis.ts';
 import type { PauseReason } from './orderPause.ts';
 import type { ShortageReason, ShortageStatus } from './shortages.ts';
 import type { OrderStatus } from './orderStatus.ts';
@@ -110,4 +111,34 @@ export type WarehouseShortage = {
   systemStock: number;
   closingDeadline: string;
   reportedAt: string;
+  /** Comentario del experto si el caso volvió a buscarse por su decisión; null si no. */
+  expertComment: string | null;
+  /** true si el experto pidió seguir buscando: es al menos la segunda búsqueda. */
+  isRepeatSearch: boolean;
+  /** Último evento del historial: la respuesta lo devuelve para probar que es de esta ronda. */
+  lastEventId: number;
+};
+
+/** Faltante que espera la decisión del experto, con los datos del producto (REQUISITOS 7.3). */
+export type ExpertShortage = {
+  id: number;
+  orderId: number;
+  /** Picker que tiene ahora el pedido; null si está pausado. */
+  pickerName: string | null;
+  productName: string;
+  productCode: string;
+  sectionName: string;
+  reason: ShortageReason;
+  requestedQuantity: number;
+  pickedQuantity: number;
+  systemStock: number;
+  lastReceiptAt: string | null;
+  lastReceiptQuantity: number | null;
+  lastSaleAt: string | null;
+  /** null si no hay datos de ventas. */
+  dailySales: number | null;
+  diagnosis: Diagnosis;
+  closingDeadline: string;
+  /** Último evento del historial: la decisión lo devuelve para probar que es de esta ronda. */
+  lastEventId: number;
 };

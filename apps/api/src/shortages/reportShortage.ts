@@ -1,5 +1,5 @@
 // El picker reporta un faltante desde un producto de su pedido (REQUISITOS 7.1).
-import type { ShortageReason } from '@pickflow/shared';
+import { OPEN_SHORTAGE_STATUSES, type ShortageReason } from '@pickflow/shared';
 import type pg from 'pg';
 import { withTransaction } from '../db/transaction.ts';
 import { HttpError } from '../httpErrors.ts';
@@ -72,12 +72,12 @@ async function findReportedItem(
             EXISTS (
               SELECT 1 FROM shortages
               WHERE shortages.order_item_id = order_items.id
-                AND shortages.status IN ('warehouse_search', 'expert_review')
+                AND shortages.status = ANY($3)
             ) AS "hasOpenShortage"
      FROM order_items
      JOIN products ON products.id = order_items.product_id
      WHERE order_items.id = $1 AND order_items.order_id = $2`,
-    [itemId, orderId],
+    [itemId, orderId, OPEN_SHORTAGE_STATUSES],
   );
   const item = result.rows[0];
   if (!item) {

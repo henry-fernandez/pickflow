@@ -2,7 +2,8 @@
 // La API los usa para rechazar datos inválidos (AGENTS 5) y el frontend, para validar formularios.
 import { z } from 'zod';
 import { PAUSE_REASONS } from './orderPause.ts';
-import { SHORTAGE_REASONS } from './shortages.ts';
+import { DIAGNOSES } from './diagnosis.ts';
+import { EXPERT_DECISIONS, SHORTAGE_REASONS } from './shortages.ts';
 
 export const loginSchema = z.object({
   username: z.string().trim().min(1, 'Ingresa tu usuario'),
@@ -80,3 +81,28 @@ export const reportShortageSchema = z.object({
   reason: z.enum(SHORTAGE_REASONS, 'Elige por qué falta el producto'),
 });
 export type ReportShortageInput = z.infer<typeof reportShortageSchema>;
+
+// Decisión del experto sobre un faltante (REQUISITOS 7.3). El comentario es opcional: por ejemplo,
+// una pista para el almacenero si el caso vuelve a buscarse.
+// Último evento del historial que vio quien responde: si el caso avanzó desde entonces (por ejemplo,
+// volvió al almacén y regresó), la respuesta corresponde a una ronda anterior y se rechaza.
+const lastEventIdSchema = z.number().int().positive();
+
+// Respuesta del almacenero (REQUISITOS 7.2).
+export const warehouseResponseSchema = z.object({ lastEventId: lastEventIdSchema });
+export type WarehouseResponseInput = z.infer<typeof warehouseResponseSchema>;
+
+export const expertDecisionSchema = z.object({
+  decision: z.enum(EXPERT_DECISIONS, 'Elige una decisión'),
+  lastEventId: lastEventIdSchema,
+  // El diagnóstico que el experto tenía delante: se guarda en el historial para saber si lo siguió.
+  shownDiagnosis: z.enum(DIAGNOSES),
+  comment: z
+    .string()
+    .trim()
+    .max(200, 'El comentario puede tener hasta 200 caracteres')
+    .transform((comment) => (comment === '' ? null : comment))
+    .nullable()
+    .default(null),
+});
+export type ExpertDecisionInput = z.infer<typeof expertDecisionSchema>;

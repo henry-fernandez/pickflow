@@ -1,5 +1,5 @@
-// Pantalla para experto y área de apoyo: sus tareas son pasos del flujo de faltantes que todavía
-// no están (REQUISITOS 10).
+// Pantalla para el área de apoyo: sus tareas son un paso del flujo de faltantes que todavía no
+// está (REQUISITOS 10).
 import { AppHeader } from './components/AppHeader.tsx';
 
 export function NotAvailablePage() {

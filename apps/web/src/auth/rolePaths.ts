@@ -5,7 +5,7 @@ export const ROLE_HOME_PATHS: Record<Role, string> = {
   dispatcher: '/dispatcher',
   picker: '/picker',
   warehouse_clerk: '/warehouse',
-  // Experto y área de apoyo trabajan en los pasos del flujo de faltantes que llegan después.
-  expert: '/not-available',
+  expert: '/expert',
+  // El área de apoyo trabaja en un paso del flujo de faltantes que llega después.
   support_area: '/not-available',
 };

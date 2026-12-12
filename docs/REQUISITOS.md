@@ -124,12 +124,16 @@ La app sugiere un diagnóstico con reglas simples:
 | Hubo un ingreso de mercadería hoy o hace pocos días        | Posible mercadería aún en paleta, sin descargar | Seguir buscando y pedir apoyo al área              |
 | Sin ingresos recientes y con ventas normales               | Faltante real probable                          | Autorizar la llamada al cliente                    |
 
+Las reglas se revisan en ese orden y gana la primera que se cumple. «No se vende desde hace semanas» significa sin ventas desde hace 14 días o más; «hace pocos días», 3 días o menos, contados en horas exactas. Si falta el dato que usa una regla, esa regla no se aplica. Si no se cumple ninguna de las dos primeras, se sugiere faltante real probable.
+
 La decisión siempre es del experto. Sus opciones son:
 
 - **Seguir buscando** (vuelve al almacenero).
 - **Pedir apoyo a un área.**
 - **Reportar stock ficticio** al área correspondiente.
 - **Autorizar la llamada al cliente.**
+
+Puede agregar un comentario a su decisión; por ejemplo, una pista para el almacenero si el caso vuelve a buscarse. El historial guarda la decisión con el comentario y el diagnóstico que la app sugería en ese momento.
 
 ### 7.4 Llamada al cliente
 
@@ -159,11 +163,12 @@ Al resolverse, el caso genera **automáticamente el comentario del pedido** (por
 
 ### 7.7 Estados del faltante
 
-| Estado                    | Código             | Puede pasar a                          | Quién hace el cambio |
-| ------------------------- | ------------------ | -------------------------------------- | -------------------- |
-| Buscando en almacén       | `warehouse_search` | Encontrado o En evaluación del experto | Almacenero           |
-| Encontrado                | `found`            | — (caso cerrado)                       | —                    |
-| En evaluación del experto | `expert_review`    | Se define con la sección 7.3           | Experto              |
+| Estado                    | Código             | Puede pasar a                            | Quién hace el cambio |
+| ------------------------- | ------------------ | ---------------------------------------- | -------------------- |
+| Buscando en almacén       | `warehouse_search` | Encontrado o En evaluación del experto   | Almacenero           |
+| Encontrado                | `found`            | — (caso cerrado)                         | —                    |
+| En evaluación del experto | `expert_review`    | Buscando en almacén o Llamada autorizada | Experto              |
+| Llamada autorizada        | `customer_call`    | Se define con la sección 7.4             | Picker               |
 
 El faltante nace en **Buscando en almacén** cuando el picker lo reporta. Si después el picker encuentra las unidades por su cuenta y completa el producto, el caso abierto pasa solo a **Encontrado**. Un pedido no se cierra con faltantes abiertos. Cada cambio queda en el historial del caso con usuario y hora.
 

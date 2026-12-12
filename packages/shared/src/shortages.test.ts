@@ -17,6 +17,14 @@ describe('canShortageTransition', () => {
   it('el picker cierra un caso abierto al completar el producto', () => {
     expect(canShortageTransition('warehouse_search', 'found', 'picker')).toBe(true);
     expect(canShortageTransition('expert_review', 'found', 'picker')).toBe(true);
+    expect(canShortageTransition('customer_call', 'found', 'picker')).toBe(true);
+  });
+
+  it('el experto puede pedir seguir buscando o autorizar la llamada', () => {
+    expect(canShortageTransition('expert_review', 'warehouse_search', 'expert')).toBe(true);
+    expect(canShortageTransition('expert_review', 'customer_call', 'expert')).toBe(true);
+    expect(canShortageTransition('warehouse_search', 'customer_call', 'expert')).toBe(false);
+    expect(canShortageTransition('expert_review', 'customer_call', 'warehouse_clerk')).toBe(false);
   });
 
   it('no permite cambiar un caso ya encontrado', () => {

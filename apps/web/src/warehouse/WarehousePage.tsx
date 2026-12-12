@@ -6,7 +6,7 @@ import { ApiError, apiRequest } from '../api.ts';
 import { AppHeader } from '../components/AppHeader.tsx';
 import { Countdown } from '../components/Countdown.tsx';
 import { useNow } from '../components/useNow.ts';
-import { useWarehouseShortages } from './useWarehouseShortages.ts';
+import { useShortageList } from '../components/useShortageList.ts';
 import styles from './WarehousePage.module.css';
 
 type Outcome = 'found' | 'not-found';
@@ -20,7 +20,9 @@ const CONFIRM_MESSAGES: Record<Outcome, (shortage: WarehouseShortage) => string>
 };
 
 export function WarehousePage() {
-  const { shortages, loadError, isConnectionLost, refresh } = useWarehouseShortages();
+  const { shortages, loadError, isConnectionLost, refresh } = useShortageList<WarehouseShortage>(
+    '/api/warehouse/shortages',
+  );
   const now = useNow();
   const [actionError, setActionError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -33,7 +35,9 @@ export function WarehousePage() {
     setActionError(null);
     setIsBusy(true);
     try {
-      await apiRequest('POST', `/api/warehouse/shortages/${shortage.id}/${outcome}`);
+      await apiRequest('POST', `/api/warehouse/shortages/${shortage.id}/${outcome}`, {
+        lastEventId: shortage.lastEventId,
+      });
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'No se pudo completar la acción');
     } finally {
@@ -119,6 +123,13 @@ function ShortageCard({ shortage, now, isBusy, onRespond }: ShortageCardProps) {
         Pedido #{shortage.orderId} · {shortage.pickerName ?? 'pausado, sin picker'} · Stock del
         sistema: {shortage.systemStock}
       </p>
+      {/* El caso volvió del experto (REQUISITOS 7.3): su comentario puede decir dónde buscar. */}
+      {shortage.isRepeatSearch && (
+        <p className={styles.expertNote}>
+          El experto pidió seguir buscando
+          {shortage.expertComment && `: «${shortage.expertComment}»`}
+        </p>
+      )}
       <div className={styles.actions}>
         <button
           className={`button ${styles.actionButton}`}

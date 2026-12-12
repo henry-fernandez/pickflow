@@ -1,4 +1,10 @@
-import type { PendingOrder, PickerOrder, TrackedOrder, WarehouseShortage } from '@pickflow/shared';
+import type {
+  ExpertShortage,
+  PendingOrder,
+  PickerOrder,
+  TrackedOrder,
+  WarehouseShortage,
+} from '@pickflow/shared';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.ts';
 import { seedDemoData } from '../db/demoSeed.ts';
@@ -6,15 +12,17 @@ import { createTestPool } from '../testing/testDatabase.ts';
 import { loginAs, startTestServer } from '../testing/testServer.ts';
 
 const DEMO_PASSWORD = 'clave-demo';
-// Ids que crea el seed: picker1 es el usuario 2.
+// Ids que crea el seed: picker1 es el usuario 2 y el experto, el 7.
 const PICKER_1 = 2;
 const ORDER_ID = 1;
+const EXPERT_ID = 7;
 
 const pool = createTestPool();
 const server = startTestServer(createApp(pool));
 let dispatcherCookie: string;
 let pickerCookie: string;
 let clerkCookie: string;
+let expertCookie: string;
 
 // Cada prueba parte del pedido 1 asignado a picker1 y ya confirmado: en armado.
 beforeEach(async () => {
@@ -22,6 +30,7 @@ beforeEach(async () => {
   dispatcherCookie = await loginAs(server.baseUrl, 'asignador', DEMO_PASSWORD);
   pickerCookie = await loginAs(server.baseUrl, 'picker1', DEMO_PASSWORD);
   clerkCookie = await loginAs(server.baseUrl, 'almacenero', DEMO_PASSWORD);
+  expertCookie = await loginAs(server.baseUrl, 'experto', DEMO_PASSWORD);
   await request(dispatcherCookie, 'POST', `/api/dispatcher/orders/${ORDER_ID}/assign`, {
     pickerId: PICKER_1,
   });
@@ -64,8 +73,25 @@ async function listShortages(): Promise<WarehouseShortage[]> {
   ).json()) as WarehouseShortage[];
 }
 
-const respond = (shortageId: number, outcome: 'found' | 'not-found', cookie = clerkCookie) =>
-  request(cookie, 'POST', `/api/warehouse/shortages/${shortageId}/${outcome}`);
+/** Último evento del historial del caso: las respuestas lo envían para probar que son de esta ronda. */
+async function getLastEventId(shortageId: number): Promise<number> {
+  const result = await pool.query<{ id: number }>(
+    'SELECT max(id) AS id FROM shortage_events WHERE shortage_id = $1',
+    [shortageId],
+  );
+  return result.rows[0]!.id;
+}
+
+async function respond(
+  shortageId: number,
+  outcome: 'found' | 'not-found',
+  cookie = clerkCookie,
+  lastEventId?: number,
+) {
+  return request(cookie, 'POST', `/api/warehouse/shortages/${shortageId}/${outcome}`, {
+    lastEventId: lastEventId ?? (await getLastEventId(shortageId)),
+  });
+}
 
 describe('POST /api/picker/order/items/:id/shortage', () => {
   it('crea el caso con la cantidad pedida, lo ya marcado y el stock del sistema', async () => {
@@ -210,6 +236,14 @@ describe('búsqueda en almacén', () => {
     ]);
   });
 
+  it('responde 409 si la respuesta del almacenero viene de una ronda anterior', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    const staleEventId = (await getLastEventId(shortageId)) - 1;
+    await decide(shortageId, { decision: 'continue_search' });
+    const response = await respond(shortageId, 'found', clerkCookie, staleEventId);
+    expect(response.status).toBe(409);
+  });
+
   it('responde 409 si el caso ya se respondió', async () => {
     const shortageId = await reportFirstItem();
     await respond(shortageId, 'found');
@@ -331,5 +365,196 @@ describe('el picker encuentra las unidades por su cuenta', () => {
     });
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: 'El pedido tiene faltantes abiertos' });
+  });
+});
+
+async function listExpertShortages(): Promise<ExpertShortage[]> {
+  return (await (
+    await request(expertCookie, 'GET', '/api/expert/shortages')
+  ).json()) as ExpertShortage[];
+}
+
+/**
+ * Decisión del experto con la ronda y el diagnóstico actuales, como los enviaría su pantalla; el
+ * cuerpo puede reemplazarlos para simular una pestaña vieja.
+ */
+async function decide(shortageId: number, body: object, cookie = expertCookie) {
+  const shown = (await listExpertShortages()).find((shortage) => shortage.id === shortageId);
+  return request(cookie, 'POST', `/api/expert/shortages/${shortageId}/decision`, {
+    lastEventId: await getLastEventId(shortageId),
+    shownDiagnosis: shown?.diagnosis ?? 'real_shortage',
+    ...body,
+  });
+}
+
+/** Reporta el primer producto y el almacenero no lo encuentra: el caso queda con el experto. */
+async function sendFirstItemToExpert(): Promise<number> {
+  const shortageId = await reportFirstItem();
+  await respond(shortageId, 'not-found');
+  return shortageId;
+}
+
+/** Deja el producto del caso con datos que dan "posible stock ficticio". */
+async function makePhantomStock(shortageId: number): Promise<void> {
+  await pool.query(
+    `UPDATE products SET last_sale_at = now() - interval '30 days', last_receipt_at = now() - interval '60 days'
+     FROM order_items, shortages
+     WHERE shortages.id = $1 AND order_items.id = shortages.order_item_id
+       AND products.id = order_items.product_id`,
+    [shortageId],
+  );
+  await pool.query('UPDATE shortages SET system_stock = 8 WHERE id = $1', [shortageId]);
+}
+
+describe('evaluación del experto', () => {
+  it('solo el experto ve y decide los casos', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    expect((await request(clerkCookie, 'GET', '/api/expert/shortages')).status).toBe(403);
+    expect((await decide(shortageId, { decision: 'authorize_call' }, clerkCookie)).status).toBe(
+      403,
+    );
+  });
+
+  it('muestra los casos no encontrados con los datos del producto y el diagnóstico', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    await makePhantomStock(shortageId);
+    const [shortage] = await listExpertShortages();
+    expect(shortage).toMatchObject({
+      id: shortageId,
+      orderId: ORDER_ID,
+      pickerName: 'Luis Quispe',
+      systemStock: 8,
+      diagnosis: 'phantom_stock',
+    });
+    expect(typeof shortage!.dailySales).toBe('number');
+    expect(shortage!.lastReceiptAt).not.toBeNull();
+    expect(shortage!.lastSaleAt).not.toBeNull();
+  });
+
+  it('no muestra los casos que siguen en el almacén', async () => {
+    await reportFirstItem();
+    expect(await listExpertShortages()).toEqual([]);
+  });
+
+  it('seguir buscando devuelve el caso al almacenero con el comentario del experto', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    const response = await decide(shortageId, {
+      decision: 'continue_search',
+      comment: 'Revisa la paleta del pasillo 4',
+    });
+    expect(response.status).toBe(204);
+    expect(await listExpertShortages()).toEqual([]);
+    expect((await listShortages())[0]).toMatchObject({
+      id: shortageId,
+      isRepeatSearch: true,
+      expertComment: 'Revisa la paleta del pasillo 4',
+    });
+
+    // El almacenero puede volver a responder y el caso vuelve al experto.
+    expect((await respond(shortageId, 'not-found')).status).toBe(204);
+    expect((await listExpertShortages()).map((shortage) => shortage.id)).toEqual([shortageId]);
+  });
+
+  it('un caso nuevo no figura como segunda búsqueda', async () => {
+    await reportFirstItem();
+    expect((await listShortages())[0]).toMatchObject({
+      isRepeatSearch: false,
+      expertComment: null,
+    });
+  });
+
+  it('autorizar la llamada deja el caso abierto y el picker lo ve', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    expect((await decide(shortageId, { decision: 'authorize_call' })).status).toBe(204);
+    expect(await listExpertShortages()).toEqual([]);
+    expect(await listShortages()).toEqual([]);
+    const [item] = await getItems();
+    expect(item!.shortage).toMatchObject({ status: 'customer_call' });
+    expect((await getTrackedOrder()).openShortages).toBe(1);
+  });
+
+  it('registra la decisión con el experto, su comentario y el diagnóstico sugerido', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    await makePhantomStock(shortageId);
+    await decide(shortageId, { decision: 'authorize_call', comment: 'Stock dudoso' });
+    const events = await pool.query(
+      `SELECT type, user_id, comment, suggested_diagnosis, created_at IS NOT NULL AS has_time
+       FROM shortage_events WHERE shortage_id = $1 ORDER BY id`,
+      [shortageId],
+    );
+    expect(events.rows.at(-1)).toEqual({
+      type: 'authorize_call',
+      user_id: EXPERT_ID,
+      comment: 'Stock dudoso',
+      suggested_diagnosis: 'phantom_stock',
+      has_time: true,
+    });
+  });
+
+  it('responde 409 si el caso ya se decidió', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    await decide(shortageId, { decision: 'authorize_call' });
+    const response = await decide(shortageId, { decision: 'continue_search' });
+    expect(response.status).toBe(409);
+  });
+
+  it('responde 409 si el caso todavía está en el almacén', async () => {
+    const shortageId = await reportFirstItem();
+    expect((await decide(shortageId, { decision: 'authorize_call' })).status).toBe(409);
+  });
+
+  it('responde 409 si la decisión viene de una ronda anterior del caso', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    const staleEventId = await getLastEventId(shortageId);
+    await decide(shortageId, { decision: 'continue_search' });
+    await respond(shortageId, 'not-found');
+
+    const response = await decide(shortageId, {
+      decision: 'authorize_call',
+      lastEventId: staleEventId,
+    });
+    expect(response.status).toBe(409);
+    expect((await listExpertShortages()).map((shortage) => shortage.id)).toEqual([shortageId]);
+  });
+
+  it('responde 409 si el diagnóstico que vio el experto ya no es el actual', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    await makePhantomStock(shortageId);
+    const response = await decide(shortageId, {
+      decision: 'authorize_call',
+      shownDiagnosis: 'unloaded_delivery',
+    });
+    expect(response.status).toBe(409);
+  });
+
+  it('responde 400 con una decisión desconocida', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    expect((await decide(shortageId, { decision: 'omit' })).status).toBe(400);
+  });
+
+  it('con la llamada autorizada, el producto no admite otro faltante ni el pedido se cierra', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    await decide(shortageId, { decision: 'authorize_call' });
+    const [item] = await getItems();
+    expect((await report(item!.id)).status).toBe(409);
+
+    await pool.query('UPDATE order_items SET picked_quantity = quantity WHERE order_id = $1', [
+      ORDER_ID,
+    ]);
+    const response = await request(pickerCookie, 'POST', '/api/picker/order/close', {
+      orderId: ORDER_ID,
+    });
+    expect(await response.json()).toEqual({ error: 'El pedido tiene faltantes abiertos' });
+  });
+
+  it('si el picker completa el producto con la llamada autorizada, el caso se cierra', async () => {
+    const shortageId = await sendFirstItemToExpert();
+    await decide(shortageId, { decision: 'authorize_call' });
+    const [item] = await getItems();
+    await request(pickerCookie, 'PUT', `/api/picker/order/items/${item!.id}`, {
+      previousPickedQuantity: item!.pickedQuantity,
+      pickedQuantity: item!.quantity,
+    });
+    expect((await getTrackedOrder()).openShortages).toBe(0);
   });
 });

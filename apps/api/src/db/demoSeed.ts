@@ -15,13 +15,18 @@ import { withTransaction } from './transaction.ts';
 const ORDERS_PER_WINDOW = 3;
 const LARGE_ORDER_PROBABILITY = 0.2;
 const ZERO_STOCK_PROBABILITY = 0.15;
+// Reparto de los datos del producto, para que la demo tenga los tres diagnósticos del experto
+// (REQUISITOS 7.3): productos que no se venden hace semanas y productos con un ingreso reciente.
+const STALE_PRODUCT_PROBABILITY = 0.15;
+const RECENT_RECEIPT_PROBABILITY = 0.2;
+const HOUR_MS = 60 * 60 * 1000;
 
 export async function seedDemoData(pool: pg.Pool, demoPassword: string, now: Date): Promise<void> {
   const passwordHash = await hashPassword(demoPassword);
   await withTransaction(pool, async (client) => {
     await deleteAllData(client);
     await insertUsers(client, passwordHash);
-    const productIds = await insertCatalog(client);
+    const productIds = await insertCatalog(client, now);
     await insertOrders(client, productIds, now);
   });
 }
@@ -45,7 +50,7 @@ async function insertUsers(client: pg.PoolClient, passwordHash: string): Promise
 }
 
 /** Inserta secciones y productos, y devuelve los ids de los productos. */
-async function insertCatalog(client: pg.PoolClient): Promise<number[]> {
+async function insertCatalog(client: pg.PoolClient, now: Date): Promise<number[]> {
   const productIds: number[] = [];
   for (const [index, section] of demoSections.entries()) {
     const sectionResult = await client.query<{ id: number }>(
@@ -55,10 +60,21 @@ async function insertCatalog(client: pg.PoolClient): Promise<number[]> {
     const sectionId = sectionResult.rows[0]!.id;
 
     for (const productName of section.products) {
+      const product = makeProductData(now);
       const productResult = await client.query<{ id: number }>(
-        `INSERT INTO products (code, name, section_id, system_stock)
-         VALUES ($1, $2, $3, $4) RETURNING id`,
-        [makeProductCode(productIds.length + 1), productName, sectionId, makeSystemStock()],
+        `INSERT INTO products (code, name, section_id, system_stock, last_receipt_at,
+                               last_receipt_quantity, last_sale_at, daily_sales)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+        [
+          makeProductCode(productIds.length + 1),
+          productName,
+          sectionId,
+          product.systemStock,
+          product.lastReceiptAt,
+          product.lastReceiptQuantity,
+          product.lastSaleAt,
+          product.dailySales,
+        ],
       );
       productIds.push(productResult.rows[0]!.id);
     }
@@ -66,12 +82,47 @@ async function insertCatalog(client: pg.PoolClient): Promise<number[]> {
   return productIds;
 }
 
+type ProductData = {
+  systemStock: number;
+  lastReceiptAt: Date;
+  lastReceiptQuantity: number;
+  lastSaleAt: Date;
+  dailySales: number;
+};
+
 /**
- * Stock del sistema inventado. Algunos productos quedan en 0, para que la demo tenga faltantes
- * con y sin stock registrado.
+ * Stock, último ingreso y ventas inventados, con fechas relativas a `now`. Hay tres perfiles:
+ * productos con stock que no se venden hace semanas, productos con un ingreso de los últimos días
+ * y productos con ventas normales. Algunos quedan con stock 0, para que haya faltantes con y sin
+ * stock registrado.
  */
-function makeSystemStock(): number {
-  return Math.random() < ZERO_STOCK_PROBABILITY ? 0 : randomInteger(1, 40);
+function makeProductData(now: Date): ProductData {
+  const lastReceiptQuantity = randomInteger(6, 48);
+  const profile = Math.random();
+  if (profile < STALE_PRODUCT_PROBABILITY) {
+    return {
+      systemStock: randomInteger(3, 30),
+      lastReceiptAt: hoursAgo(now, randomInteger(30 * 24, 90 * 24)),
+      lastReceiptQuantity,
+      lastSaleAt: hoursAgo(now, randomInteger(15 * 24, 60 * 24)),
+      dailySales: 0,
+    };
+  }
+  const isRecentReceipt = profile < STALE_PRODUCT_PROBABILITY + RECENT_RECEIPT_PROBABILITY;
+  return {
+    systemStock: Math.random() < ZERO_STOCK_PROBABILITY ? 0 : randomInteger(1, 40),
+    // Un ingreso reciente cae dentro de los últimos 3 días; uno normal, entre 5 y 30 días atrás.
+    lastReceiptAt: isRecentReceipt
+      ? hoursAgo(now, randomInteger(1, 3 * 24 - 1))
+      : hoursAgo(now, randomInteger(5 * 24, 30 * 24)),
+    lastReceiptQuantity,
+    lastSaleAt: hoursAgo(now, randomInteger(1, 48)),
+    dailySales: randomInteger(5, 200) / 10,
+  };
+}
+
+function hoursAgo(now: Date, hours: number): Date {
+  return new Date(now.getTime() - hours * HOUR_MS);
 }
 
 /** Código de 13 dígitos con forma de código de barras; es inventado. */

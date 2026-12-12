@@ -5,6 +5,7 @@ import { RequireRole } from './auth/RequireRole.tsx';
 import { ROLE_HOME_PATHS } from './auth/rolePaths.ts';
 import { useSession } from './auth/sessionContext.ts';
 import { DispatcherPage } from './dispatcher/DispatcherPage.tsx';
+import { ExpertPage } from './expert/ExpertPage.tsx';
 import { NotAvailablePage } from './NotAvailablePage.tsx';
 import { PickerPage } from './picker/PickerPage.tsx';
 import { WarehousePage } from './warehouse/WarehousePage.tsx';
@@ -38,9 +39,17 @@ export function App() {
         }
       />
       <Route
+        path="/expert"
+        element={
+          <RequireRole roles={['expert']}>
+            <ExpertPage />
+          </RequireRole>
+        }
+      />
+      <Route
         path="/not-available"
         element={
-          <RequireRole roles={['expert', 'support_area']}>
+          <RequireRole roles={['support_area']}>
             <NotAvailablePage />
           </RequireRole>
         }

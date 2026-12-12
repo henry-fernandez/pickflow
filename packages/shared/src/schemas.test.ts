@@ -4,6 +4,7 @@ import {
   loginSchema,
   PAUSE_COMMENT_MAX_LENGTH,
   pauseOrderSchema,
+  expertDecisionSchema,
   reportShortageSchema,
   updatePickedQuantitySchema,
 } from './schemas.ts';
@@ -91,5 +92,45 @@ describe('reportShortageSchema', () => {
     const result = reportShortageSchema.safeParse({ reason: 'perdido' });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toBe('Elige por qué falta el producto');
+  });
+});
+
+const ROUND = { lastEventId: 3, shownDiagnosis: 'real_shortage' } as const;
+
+describe('expertDecisionSchema', () => {
+  it('acepta una decisión sin comentario', () => {
+    expect(expertDecisionSchema.parse({ decision: 'continue_search', ...ROUND })).toEqual({
+      decision: 'continue_search',
+      ...ROUND,
+      comment: null,
+    });
+  });
+
+  it('recorta el comentario y lo deja en null si queda vacío', () => {
+    expect(
+      expertDecisionSchema.parse({
+        decision: 'authorize_call',
+        ...ROUND,
+        comment: '  Revisa la paleta  ',
+      }),
+    ).toEqual({ decision: 'authorize_call', ...ROUND, comment: 'Revisa la paleta' });
+    expect(
+      expertDecisionSchema.parse({ decision: 'authorize_call', ...ROUND, comment: '   ' }).comment,
+    ).toBe(null);
+  });
+
+  it('rechaza una decisión desconocida o un comentario muy largo', () => {
+    expect(expertDecisionSchema.safeParse({ decision: 'omit', ...ROUND }).success).toBe(false);
+    expect(
+      expertDecisionSchema.safeParse({
+        decision: 'continue_search',
+        ...ROUND,
+        comment: 'x'.repeat(201),
+      }).success,
+    ).toBe(false);
+  });
+
+  it('exige la ronda y el diagnóstico que vio el experto', () => {
+    expect(expertDecisionSchema.safeParse({ decision: 'continue_search' }).success).toBe(false);
   });
 });

@@ -139,7 +139,7 @@ describe('conexión de tiempo real', () => {
     await pickerNotice;
   });
 
-  it('al reportar un faltante avisa al almacenero, y al responderlo avisa al picker', async () => {
+  it('al reportar un faltante avisa al almacenero; al no encontrarlo avisa al picker y al experto', async () => {
     const dispatcherCookie = await loginAs(server.baseUrl, 'asignador', DEMO_PASSWORD);
     const pickerCookie = await loginAs(server.baseUrl, 'picker1', DEMO_PASSWORD);
     const clerkCookie = await loginAs(server.baseUrl, 'almacenero', DEMO_PASSWORD);
@@ -166,10 +166,19 @@ describe('conexión de tiempo real', () => {
     await clerkNotice;
 
     const pickerSocket = await connectAs('picker1');
+    const expertSocket = await connectAs('experto');
     const pickerNotice = nextOrderNotice(pickerSocket);
+    const expertNotice = nextOrderNotice(expertSocket);
     const { id } = (await reported.json()) as { id: number };
-    expect((await post(clerkCookie, `/api/warehouse/shortages/${id}/found`, {})).status).toBe(204);
-    await pickerNotice;
+    const lastEvent = await pool.query<{ id: number }>(
+      'SELECT max(id) AS id FROM shortage_events WHERE shortage_id = $1',
+      [id],
+    );
+    const response = await post(clerkCookie, `/api/warehouse/shortages/${id}/not-found`, {
+      lastEventId: lastEvent.rows[0]!.id,
+    });
+    expect(response.status).toBe(204);
+    await Promise.all([pickerNotice, expertNotice]);
   });
 
   it('al cerrar sesión, corta las conexiones de esa sesión', async () => {
