@@ -77,6 +77,11 @@
   background: var(--color-background);
 }
 
+.error {
+  margin: 12px 0;
+  color: var(--color-danger);
+}
+
 .title {
   margin: 0;
   font-size: 1.25rem;

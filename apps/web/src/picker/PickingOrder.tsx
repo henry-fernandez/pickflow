@@ -30,7 +30,8 @@ type PickingOrderProps = {
     item: PickerOrderItem,
     response: CustomerResponse,
     newProduct: NewProductInput | null,
-  ) => void;
+    shownPickedQuantity: number,
+  ) => Promise<string | null>;
   onClose: () => void;
 };
 
@@ -46,7 +47,15 @@ export function PickingOrder({
 }: PickingOrderProps) {
   const [isPauseDialogOpen, setIsPauseDialogOpen] = useState(false);
   const [shortageItem, setShortageItem] = useState<PickerOrderItem | null>(null);
-  const [callItem, setCallItem] = useState<PickerOrderItem | null>(null);
+  // El diálogo se abre para un faltante, no para el producto: si ese caso ya no espera la llamada
+  // (por ejemplo, otra pestaña la registró), el diálogo se cierra solo, y un caso posterior del
+  // mismo producto no lo vuelve a abrir sin que el picker lo pida.
+  const [callShortageId, setCallShortageId] = useState<number | null>(null);
+  const callItem = order.sections
+    .flatMap((section) => section.items)
+    .find(
+      (item) => item.shortage?.id === callShortageId && item.shortage.status === 'customer_call',
+    );
   // No cuentan los productos sobre los que el cliente ya decidió (REQUISITOS 7.4).
   const missingUnits = countPendingUnits(order);
   // Con un cambio todavía guardándose no se cierra: la API debe tener primero todas las unidades.
@@ -76,7 +85,7 @@ export function PickingOrder({
                   isDisabled={isBusy || savingItemIds.has(item.id)}
                   onChangeQuantity={onChangeQuantity}
                   onReportShortage={setShortageItem}
-                  onRecordCall={setCallItem}
+                  onRecordCall={() => setCallShortageId(item.shortage?.id ?? null)}
                 />
               ))}
             </ul>
@@ -127,10 +136,15 @@ export function PickingOrder({
         <CustomerCallDialog
           order={order}
           item={callItem}
-          onCancel={() => setCallItem(null)}
-          onRecord={(response, newProduct) => {
-            setCallItem(null);
-            onRecordCall(callItem, response, newProduct);
+          onCancel={() => setCallShortageId(null)}
+          onRecord={async (response, newProduct, shownPickedQuantity) => {
+            // El diálogo sigue abierto hasta que la respuesta se guarda: si la API la rechaza (por
+            // ejemplo, un código mal escrito), el picker corrige el dato sin volver a empezar.
+            const error = await onRecordCall(callItem, response, newProduct, shownPickedQuantity);
+            if (error === null) {
+              setCallShortageId(null);
+            }
+            return error;
           }}
         />
       )}

@@ -3,6 +3,7 @@
 import type { PauseReason } from '@pickflow/shared';
 import type pg from 'pg';
 import { recordOrderEvent, type LockedOrder } from './orderTransitions.ts';
+import { COUNTED_PICKED_UNITS, COUNTED_TOTAL_UNITS } from './unitCounts.ts';
 
 export type PauseRequest = {
   /** Quién pausa: el picker del pedido o el asignador. */
@@ -14,7 +15,8 @@ export type PauseRequest = {
 /**
  * Pausa un pedido ya bloqueado y con la transición validada. Las unidades recogidas se conservan y
  * el picker queda libre: el pedido vuelve a la lista del asignador sin picker. El historial guarda
- * el avance al pausar, para saber qué parte armó cada picker.
+ * el avance al pausar, para saber qué parte armó cada picker; se cuenta como en el resto de la app,
+ * sin los productos que el cliente omitió.
  */
 export async function savePause(
   client: pg.PoolClient,
@@ -22,7 +24,8 @@ export async function savePause(
   request: PauseRequest,
 ): Promise<void> {
   const progress = await client.query<{ pickedUnits: number; totalUnits: number }>(
-    `SELECT sum(picked_quantity)::int AS "pickedUnits", sum(quantity)::int AS "totalUnits"
+    `SELECT sum(${COUNTED_PICKED_UNITS})::int AS "pickedUnits",
+            sum(${COUNTED_TOTAL_UNITS})::int AS "totalUnits"
      FROM order_items WHERE order_id = $1`,
     [order.id],
   );

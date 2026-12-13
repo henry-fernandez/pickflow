@@ -570,7 +570,21 @@ async function sendFirstItemToCall(): Promise<number> {
   return shortageId;
 }
 
-/** Respuesta del cliente con la ronda actual del caso, como la enviaría la pantalla del picker. */
+/** Unidades recogidas del producto del caso: las que el picker le informa al cliente. */
+async function getShortagePickedQuantity(shortageId: number): Promise<number> {
+  const result = await pool.query<{ pickedQuantity: number }>(
+    `SELECT order_items.picked_quantity AS "pickedQuantity"
+     FROM shortages JOIN order_items ON order_items.id = shortages.order_item_id
+     WHERE shortages.id = $1`,
+    [shortageId],
+  );
+  return result.rows[0]!.pickedQuantity;
+}
+
+/**
+ * Respuesta del cliente con la ronda actual del caso y las unidades recogidas, como la enviaría la
+ * pantalla del picker.
+ */
 async function answer(
   shortageId: number,
   response: CustomerResponse,
@@ -580,6 +594,7 @@ async function answer(
   return request(cookie, 'POST', `/api/picker/order/shortages/${shortageId}/response`, {
     response,
     lastEventId: await getLastEventId(shortageId),
+    shownPickedQuantity: await getShortagePickedQuantity(shortageId),
     ...body,
   });
 }
@@ -621,6 +636,40 @@ describe('llamada al cliente', () => {
     await completeOtherItems(shortageId);
     expect((await closeOrder()).status).toBe(204);
   });
+
+  // Aceptar deja el producto en 1 de 1; omitirlo lo saca del avance.
+  it.each([
+    { response: 'accept_available', keptUnits: 1 },
+    { response: 'omit', keptUnits: 0 },
+  ] as const)(
+    'el avance cuenta lo que queda del producto al responder $response',
+    async ({ response, keptUnits }) => {
+      const shortageId = await sendFirstItemToCall();
+      // El producto del caso tiene 1 de 3 unidades; el resto del pedido está completo.
+      await pool.query(
+        `UPDATE order_items SET quantity = 3, picked_quantity = 1
+         WHERE id = (SELECT order_item_id FROM shortages WHERE id = $1)`,
+        [shortageId],
+      );
+      await completeOtherItems(shortageId);
+      const others = await pool.query<{ units: number }>(
+        `SELECT sum(quantity)::int AS units FROM order_items
+         WHERE order_id = $1 AND id <> (SELECT order_item_id FROM shortages WHERE id = $2)`,
+        [ORDER_ID, shortageId],
+      );
+      const otherUnits = others.rows[0]!.units;
+      expect(await getTrackedOrder()).toMatchObject({
+        pickedUnits: otherUnits + 1,
+        totalUnits: otherUnits + 3,
+      });
+
+      await answer(shortageId, response);
+      expect(await getTrackedOrder()).toMatchObject({
+        pickedUnits: otherUnits + keptUnits,
+        totalUnits: otherUnits + keptUnits,
+      });
+    },
+  );
 
   it('registra la respuesta en el historial con el picker y la hora', async () => {
     const shortageId = await sendFirstItemToCall();
@@ -739,9 +788,50 @@ describe('llamada al cliente', () => {
       pickerCookie,
       'POST',
       `/api/picker/order/shortages/${shortageId}/response`,
-      { response: 'accept_available', lastEventId: (await getLastEventId(shortageId)) - 1 },
+      {
+        response: 'accept_available',
+        lastEventId: (await getLastEventId(shortageId)) - 1,
+        shownPickedQuantity: await getShortagePickedQuantity(shortageId),
+      },
     );
     expect(response.status).toBe(409);
+  });
+
+  it('responde 409 si las unidades recogidas cambiaron después de informar al cliente', async () => {
+    const shortageId = await sendFirstItemToCall();
+    const shownPickedQuantity = await getShortagePickedQuantity(shortageId);
+    // Con unidades de sobra, una marca más no completa el producto ni cierra el caso.
+    await pool.query(
+      `UPDATE order_items SET quantity = picked_quantity + 2
+       WHERE id = (SELECT order_item_id FROM shortages WHERE id = $1)`,
+      [shortageId],
+    );
+    // Otra pestaña marca una unidad más mientras el picker habla con el cliente.
+    const item = (await getItems()).find((orderItem) => orderItem.shortage?.id === shortageId);
+    const mark = await request(pickerCookie, 'PUT', `/api/picker/order/items/${item!.id}`, {
+      previousPickedQuantity: item!.pickedQuantity,
+      pickedQuantity: item!.pickedQuantity + 1,
+    });
+    expect(mark.status).toBe(204);
+
+    const response = await answer(shortageId, 'accept_available', { shownPickedQuantity });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error:
+        'Las unidades recogidas cambiaron: revisa el producto e informa al cliente la cantidad actual',
+    });
+    const status = await pool.query('SELECT status FROM shortages WHERE id = $1', [shortageId]);
+    expect(status.rows[0].status).toBe('customer_call');
+  });
+
+  it('responde 409 con un mensaje claro si la llamada ya se registró', async () => {
+    const shortageId = await sendFirstItemToCall();
+    expect((await answer(shortageId, 'accept_available')).status).toBe(204);
+    const repeated = await answer(shortageId, 'accept_available');
+    expect(repeated.status).toBe(409);
+    expect(await repeated.json()).toEqual({
+      error: 'El faltante ya está decidido por el cliente',
+    });
   });
 
   it('solo el picker que tiene el pedido registra la llamada', async () => {

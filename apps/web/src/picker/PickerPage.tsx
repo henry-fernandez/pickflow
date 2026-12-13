@@ -35,14 +35,20 @@ export function PickerPage() {
   const { releasedOrder, startOwnRelease, finishOwnRelease, cancelOwnRelease } =
     useReleasedOrder(order);
 
-  /** Ejecuta una acción y, salga bien o mal, recarga el pedido para mostrar el estado real. */
-  async function runAction(action: () => Promise<void>) {
+  /**
+   * Ejecuta una acción y, salga bien o mal, recarga el pedido para mostrar el estado real. Devuelve
+   * el error, o null si salió bien, para que un diálogo pueda mostrarlo sin cerrarse.
+   */
+  async function runAction(action: () => Promise<void>): Promise<string | null> {
     setActionError(null);
     setIsBusy(true);
     try {
       await action();
+      return null;
     } catch (error) {
-      setActionError(error instanceof ApiError ? error.message : 'No se pudo completar la acción');
+      const message = error instanceof ApiError ? error.message : 'No se pudo completar la acción';
+      setActionError(message);
+      return message;
     } finally {
       await refresh();
       setIsBusy(false);
@@ -100,27 +106,33 @@ export function PickerPage() {
   }
 
   /**
-   * Registra la respuesta del cliente (REQUISITOS 7.4). Se envía el último evento del caso que se
-   * veía: si el caso cambió mientras tanto, la API lo rechaza. Si el cliente canceló el pedido, el
-   * picker queda libre y se le confirma, igual que al cerrarlo.
+   * Registra la respuesta del cliente (REQUISITOS 7.4). Se envían el último evento del caso que se
+   * veía y las unidades recogidas que se le informaron al cliente: si alguno cambió mientras tanto,
+   * la API lo rechaza. Si el cliente canceló el pedido, el picker queda libre y se
+   * le confirma, igual que al cerrarlo. Devuelve el error, o null si se guardó.
    */
-  function handleRecordCall(
+  async function handleRecordCall(
     item: PickerOrderItem,
     response: CustomerResponse,
     newProduct: NewProductInput | null,
-  ) {
+    shownPickedQuantity: number,
+  ): Promise<string | null> {
     if (!order || !item.shortage) {
-      return;
+      return null;
     }
     const orderId = order.id;
-    const request = { response, lastEventId: item.shortage.lastEventId, newProduct };
+    const request = {
+      response,
+      lastEventId: item.shortage.lastEventId,
+      shownPickedQuantity,
+      newProduct,
+    };
     const path = `/api/picker/order/shortages/${item.shortage.id}/response`;
     if (response !== 'cancel_order') {
-      void runAction(() => apiRequest('POST', path, request));
-      return;
+      return runAction(() => apiRequest('POST', path, request));
     }
     startOwnRelease(orderId);
-    void runAction(async () => {
+    return runAction(async () => {
       try {
         await apiRequest('POST', path, request);
       } catch (error) {

@@ -13,15 +13,7 @@ import {
 import { hasOpenShortage, resolveShortageFoundByPicker } from '../shortages/shortageTransitions.ts';
 import { savePause } from './pausing.ts';
 import { requireActiveOrderId } from './pickerQueries.ts';
-
-/**
- * Condición SQL sobre una fila de order_items: el cliente ya decidió sobre su faltante (REQUISITOS
- * 7.4). Un producto así está resuelto aunque le falten unidades, y ya no se marca ni se reporta.
- */
-export const IS_DECIDED_BY_CUSTOMER = `EXISTS (
-  SELECT 1 FROM shortages
-  WHERE shortages.order_item_id = order_items.id AND shortages.status = 'customer_decided'
-)`;
+import { IS_DECIDED_BY_CUSTOMER } from './unitCounts.ts';
 
 /**
  * El picker recibe el pedido y lo confirma: pasa de asignado a en armado (REQUISITOS 6).

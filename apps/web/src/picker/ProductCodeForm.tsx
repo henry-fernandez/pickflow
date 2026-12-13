@@ -2,7 +2,7 @@
 // (REQUISITOS 6). El escaneo con la cámara llega en la etapa 3 (REQUISITOS 10).
 import type { PickerOrder, PickerOrderItem } from '@pickflow/shared';
 import { useState, type FormEvent } from 'react';
-import { findItemByCode } from './orderProgress.ts';
+import { findItemByCode, isItemResolved } from './orderProgress.ts';
 import styles from './PickerPage.module.css';
 
 type ProductCodeFormProps = {
@@ -39,6 +39,11 @@ export function ProductCodeForm({
     }
     if (item.pickedQuantity === item.quantity) {
       setProblem(`Ya tienes todas las unidades de ${item.productName}`);
+      return;
+    }
+    // Igual que en su fila: sobre un producto decidido por el cliente no se marcan más unidades.
+    if (isItemResolved(item)) {
+      setProblem(`El cliente ya decidió sobre ${item.productName}`);
       return;
     }
     if (savingItemIds.has(item.id)) {

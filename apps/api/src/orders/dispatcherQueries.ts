@@ -13,6 +13,7 @@ import {
   type TrackedOrder,
 } from '@pickflow/shared';
 import type pg from 'pg';
+import { COUNTED_PICKED_UNITS, COUNTED_TOTAL_UNITS } from './unitCounts.ts';
 
 /**
  * Pedidos que esperan asignación, pendientes y pausados, ordenados por hora límite para atender
@@ -40,8 +41,8 @@ export async function listPendingOrders(pool: pg.Pool): Promise<PendingOrder[]> 
             orders.status,
             orders.window_start AS "windowStart",
             count(order_items.id)::int AS "productCount",
-            sum(order_items.picked_quantity)::int AS "pickedUnits",
-            sum(order_items.quantity)::int AS "totalUnits",
+            sum(${COUNTED_PICKED_UNITS})::int AS "pickedUnits",
+            sum(${COUNTED_TOTAL_UNITS})::int AS "totalUnits",
             (SELECT count(*)::int FROM shortages
              WHERE shortages.order_id = orders.id
                AND shortages.status = ANY($1)) AS "openShortages",
@@ -111,8 +112,8 @@ export async function listTrackedOrders(pool: pg.Pool, now: Date): Promise<Track
             users.display_name AS "pickerName",
             orders.window_start AS "windowStart",
             orders.closed_at AS "closedAt",
-            sum(order_items.picked_quantity)::int AS "pickedUnits",
-            sum(order_items.quantity)::int AS "totalUnits"
+            sum(${COUNTED_PICKED_UNITS})::int AS "pickedUnits",
+            sum(${COUNTED_TOTAL_UNITS})::int AS "totalUnits"
      FROM orders
      JOIN users ON users.id = orders.picker_id
      JOIN order_items ON order_items.order_id = orders.id
@@ -159,8 +160,8 @@ export async function listPickers(pool: pg.Pool): Promise<PickerSummary[]> {
             users.display_name AS "displayName",
             orders.id AS "orderId",
             orders.status AS "orderStatus",
-            sum(order_items.picked_quantity)::int AS "pickedUnits",
-            sum(order_items.quantity)::int AS "totalUnits"
+            sum(${COUNTED_PICKED_UNITS})::int AS "pickedUnits",
+            sum(${COUNTED_TOTAL_UNITS})::int AS "totalUnits"
      FROM users
      LEFT JOIN orders
        ON orders.picker_id = users.id AND orders.status IN ('assigned', 'picking')

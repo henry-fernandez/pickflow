@@ -2,7 +2,7 @@
 
 Aplicación web para coordinar el armado de pedidos online en un supermercado: el picker arma el pedido desde su celular, y cuando falta un producto, el caso pasa por el almacén, el experto y el cliente sin salir de la app.
 
-> **Estado:** etapa 1 terminada y desplegada en [pickflow-mru3.onrender.com](https://pickflow-mru3.onrender.com) (usuarios de demostración más abajo; la primera visita puede tardar cerca de un minuto). Etapa 2 en curso: ya se pueden pausar y reanudar pedidos, las pantallas se actualizan en tiempo real el picker reporta faltantes que el almacenero busca y el experto evalúa los que no se encuentran y el picker registra la respuesta del cliente cuando el experto autoriza llamarlo. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
+> **Estado:** etapa 1 terminada y desplegada en [pickflow-mru3.onrender.com](https://pickflow-mru3.onrender.com) (usuarios de demostración más abajo; la primera visita puede tardar cerca de un minuto). Etapa 2 en curso: ya se pueden pausar y reanudar pedidos y las pantallas se actualizan en tiempo real. El picker reporta faltantes que el almacenero busca, el experto evalúa los que no se encuentran y, cuando autoriza llamar al cliente, el picker registra su respuesta. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
 
 ## Por qué existe
 
@@ -16,7 +16,7 @@ PickFlow nace de esas observaciones.
 
 ## Qué hace
 
-Ya están la pantalla del picker, el panel del asignador, la pausa de pedidos, el tiempo real, el reporte de faltantes con la búsqueda en almacén y la evaluación del experto con su diagnóstico sugerido y el registro de la llamada al cliente. El cliente que no contesta, el área de apoyo y el comentario automático del caso llegan con el resto de la etapa 2.
+Ya están la pantalla del picker, el panel del asignador, la pausa de pedidos, el tiempo real, el reporte de faltantes con la búsqueda en almacén y la evaluación del experto con su diagnóstico sugerido, y el registro de la llamada al cliente. El cliente que no contesta, el área de apoyo y el comentario automático del caso llegan con el resto de la etapa 2.
 
 - **Picker:** pedido agrupado por secciones y en orden de recorrido, progreso que nunca se pierde y cuenta regresiva hasta la hora límite del pedido.
 - **Faltantes como casos con estados:** reporte, búsqueda en almacén, evaluación del experto, llamada al cliente y cierre, con notificaciones en tiempo real e historial completo.

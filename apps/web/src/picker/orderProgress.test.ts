@@ -1,4 +1,4 @@
-import type { PickerOrder } from '@pickflow/shared';
+import type { CustomerResponse, PickerOrder } from '@pickflow/shared';
 import { describe, expect, it } from 'vitest';
 import {
   countOrderUnits,
@@ -57,9 +57,34 @@ function makeOrder(): PickerOrder {
   };
 }
 
+/** El cliente decidió sobre el Yogur, del que se recogió 1 de 2 unidades. */
+function makeOrderWithDecision(customerResponse: CustomerResponse): PickerOrder {
+  const order = withPickedQuantity(makeOrder(), 11, 1);
+  order.sections[0]!.items[1]!.shortage = {
+    id: 1,
+    status: 'customer_decided',
+    reason: 'not_enough_on_shelf',
+    foundByPicker: false,
+    customerResponse,
+    lastEventId: 5,
+  };
+  return order;
+}
+
 describe('countOrderUnits', () => {
   it('suma las unidades de todas las secciones', () => {
     expect(countOrderUnits(makeOrder())).toEqual({ picked: 4, total: 6 });
+  });
+
+  it('si el cliente aceptó menos unidades, el producto pide solo las recogidas', () => {
+    expect(countOrderUnits(makeOrderWithDecision('accept_available'))).toEqual({
+      picked: 5,
+      total: 5,
+    });
+  });
+
+  it('no cuenta un producto que el cliente omitió', () => {
+    expect(countOrderUnits(makeOrderWithDecision('omit'))).toEqual({ picked: 4, total: 4 });
   });
 });
 

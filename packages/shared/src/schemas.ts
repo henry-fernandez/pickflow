@@ -133,6 +133,10 @@ export const customerResponseSchema = z
   .object({
     response: z.enum(CUSTOMER_RESPONSES, 'Elige la respuesta del cliente'),
     lastEventId: lastEventIdSchema,
+    // Las unidades recogidas que el picker le informó al cliente. Marcar unidades no cambia la
+    // ronda del caso, así que la API compara esta cantidad con la guardada: el cliente decidió
+    // sobre lo que oyó, no sobre una cantidad que cambió después en otra pestaña.
+    shownPickedQuantity: z.number().int().min(0),
     newProduct: newProductSchema.nullable().default(null),
   })
   .refine(

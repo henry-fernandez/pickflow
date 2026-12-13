@@ -140,26 +140,43 @@ describe('customerResponseSchema', () => {
   const newProduct = { productCode: ' 7750001 ', quantity: 2 };
 
   it('acepta una respuesta sin producto nuevo', () => {
-    expect(customerResponseSchema.parse({ response: 'omit', lastEventId: 4 })).toEqual({
+    expect(
+      customerResponseSchema.parse({ response: 'omit', lastEventId: 4, shownPickedQuantity: 2 }),
+    ).toEqual({
       response: 'omit',
       lastEventId: 4,
+      shownPickedQuantity: 2,
       newProduct: null,
     });
   });
 
   it('exige el producto nuevo al sustituir y limpia su código', () => {
     expect(
-      customerResponseSchema.safeParse({ response: 'substitute', lastEventId: 4 }).success,
+      customerResponseSchema.safeParse({
+        response: 'substitute',
+        lastEventId: 4,
+        shownPickedQuantity: 2,
+      }).success,
     ).toBe(false);
     expect(
-      customerResponseSchema.parse({ response: 'substitute', lastEventId: 4, newProduct })
-        .newProduct,
+      customerResponseSchema.parse({
+        response: 'substitute',
+        lastEventId: 4,
+        shownPickedQuantity: 2,
+        newProduct,
+      }).newProduct,
     ).toEqual({ productCode: '7750001', quantity: 2 });
   });
 
   it('rechaza un producto nuevo en las respuestas que no lo llevan', () => {
-    const input = { response: 'cancel_order', lastEventId: 4, newProduct };
+    const input = { response: 'cancel_order', lastEventId: 4, shownPickedQuantity: 2, newProduct };
     expect(customerResponseSchema.safeParse(input).success).toBe(false);
+  });
+
+  it('exige las unidades recogidas que se informaron al cliente', () => {
+    expect(customerResponseSchema.safeParse({ response: 'omit', lastEventId: 4 }).success).toBe(
+      false,
+    );
   });
 
   it('rechaza cantidades fuera de rango', () => {
@@ -167,6 +184,7 @@ describe('customerResponseSchema', () => {
       const input = {
         response: 'add_product',
         lastEventId: 4,
+        shownPickedQuantity: 2,
         newProduct: { productCode: 'A-1', quantity },
       };
       expect(customerResponseSchema.safeParse(input).success).toBe(false);

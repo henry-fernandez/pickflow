@@ -3,13 +3,21 @@ import type { PickerOrder, PickerOrderItem } from '@pickflow/shared';
 
 export type UnitCount = { picked: number; total: number };
 
-/** Suma las unidades recogidas y pedidas de una lista de productos. */
+/**
+ * Suma las unidades recogidas y pedidas de una lista de productos, igual que la API en el panel del
+ * asignador (REQUISITOS 7.4): si el cliente aceptó menos unidades, el producto pide solo las
+ * recogidas, y si lo omitió, no cuenta. Así un pedido que se puede cerrar se ve completo.
+ */
 export function countUnits(items: PickerOrderItem[]): UnitCount {
   let picked = 0;
   let total = 0;
   for (const item of items) {
+    const isDecided = item.shortage?.status === 'customer_decided';
+    if (isDecided && item.shortage?.customerResponse === 'omit') {
+      continue;
+    }
     picked += item.pickedQuantity;
-    total += item.quantity;
+    total += isDecided ? item.pickedQuantity : item.quantity;
   }
   return { picked, total };
 }

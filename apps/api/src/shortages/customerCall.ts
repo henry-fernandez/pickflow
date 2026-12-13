@@ -45,6 +45,7 @@ export async function recordCustomerResponse(
     }
     assertShortageTransition(shortage, 'customer_decided', 'picker');
     await assertCurrentRound(client, shortage.id, input.lastEventId);
+    await assertSamePickedQuantity(client, shortage.id, input.shownPickedQuantity);
 
     if (input.newProduct) {
       await addProductToOrder(client, order.id, shortage.id, input.newProduct);
@@ -65,6 +66,32 @@ export async function recordCustomerResponse(
       await cancelOrder(client, order, pickerId);
     }
   });
+}
+
+/**
+ * Corta con 409 si las unidades recogidas del producto ya no son las que el picker le informó al
+ * cliente: por ejemplo, otra pestaña marcó una unidad más durante la llamada. El cliente decidió
+ * sobre la cantidad que oyó; con otra, el picker debe revisarla y volver a informarle. El pedido ya
+ * está bloqueado, así que nadie marca unidades entre esta comparación y el cierre del caso.
+ */
+async function assertSamePickedQuantity(
+  client: pg.PoolClient,
+  shortageId: number,
+  shownPickedQuantity: number,
+): Promise<void> {
+  const result = await client.query<{ pickedQuantity: number }>(
+    `SELECT order_items.picked_quantity AS "pickedQuantity"
+     FROM shortages
+     JOIN order_items ON order_items.id = shortages.order_item_id
+     WHERE shortages.id = $1`,
+    [shortageId],
+  );
+  if (result.rows[0]!.pickedQuantity !== shownPickedQuantity) {
+    throw new HttpError(
+      409,
+      'Las unidades recogidas cambiaron: revisa el producto e informa al cliente la cantidad actual',
+    );
+  }
 }
 
 /**

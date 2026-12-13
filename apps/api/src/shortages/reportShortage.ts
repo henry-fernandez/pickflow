@@ -3,7 +3,8 @@ import { OPEN_SHORTAGE_STATUSES, type ShortageReason } from '@pickflow/shared';
 import type pg from 'pg';
 import { withTransaction } from '../db/transaction.ts';
 import { HttpError } from '../httpErrors.ts';
-import { IS_DECIDED_BY_CUSTOMER, lockPickerOrder } from '../orders/picking.ts';
+import { lockPickerOrder } from '../orders/picking.ts';
+import { IS_DECIDED_BY_CUSTOMER } from '../orders/unitCounts.ts';
 import { recordShortageEvent } from './shortageTransitions.ts';
 
 type ReportShortageRequest = { itemId: number; reason: ShortageReason };

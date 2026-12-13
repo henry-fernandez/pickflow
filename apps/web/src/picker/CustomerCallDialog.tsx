@@ -11,13 +11,21 @@ import {
   type PickerOrder,
   type PickerOrderItem,
 } from '@pickflow/shared';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type SyntheticEvent } from 'react';
 import styles from '../components/Dialog.module.css';
 
 type CustomerCallDialogProps = {
   order: PickerOrder;
   item: PickerOrderItem;
-  onRecord: (response: CustomerResponse, newProduct: NewProductInput | null) => void;
+  /**
+   * Guarda la respuesta junto con las unidades que se le informaron al cliente; devuelve el error
+   * de la API, o null si se guardó.
+   */
+  onRecord: (
+    response: CustomerResponse,
+    newProduct: NewProductInput | null,
+    shownPickedQuantity: number,
+  ) => Promise<string | null>;
   onCancel: () => void;
 };
 
@@ -26,33 +34,83 @@ export function CustomerCallDialog({ order, item, onRecord, onCancel }: Customer
   const [response, setResponse] = useState<CustomerResponse | null>(null);
   const [productCode, setProductCode] = useState('');
   const [quantity, setQuantity] = useState('1');
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Las unidades que se le informan al cliente quedan fijas al abrir el diálogo. Si el pedido se
+  // recarga con otra cantidad, el picker debe informarle la nueva y volver a elegir la respuesta:
+  // el cliente decide sobre lo que oyó (REQUISITOS 7.4).
+  const [informedQuantity, setInformedQuantity] = useState(item.pickedQuantity);
+  const hasQuantityChanged = item.pickedQuantity !== informedQuantity;
   const needsNewProduct = response !== null && RESPONSES_WITH_NEW_PRODUCT.includes(response);
   const newProduct = needsNewProduct ? readNewProduct(productCode, quantity) : null;
-  const canRecord = response !== null && (!needsNewProduct || newProduct !== null);
+  const canRecord =
+    response !== null &&
+    (!needsNewProduct || newProduct !== null) &&
+    !hasQuantityChanged &&
+    !isSaving;
 
   // showModal abre el diálogo por encima de la página; solo existe en el elemento ya montado.
   useEffect(() => {
     dialogRef.current?.showModal();
   }, []);
 
-  function handleSubmit(event: FormEvent) {
+  // Si la API rechaza la respuesta, el diálogo sigue abierto con lo elegido y muestra el motivo.
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (response && canRecord) {
-      onRecord(response, newProduct);
+    if (!response || !canRecord) {
+      return;
     }
+    setError(null);
+    setIsSaving(true);
+    const problem = await onRecord(response, newProduct, informedQuantity);
+    setError(problem);
+    setIsSaving(false);
+  }
+
+  // Mientras se guarda, nada cambia en el diálogo: así muestra la respuesta que se está registrando.
+  function handleEscape(event: SyntheticEvent) {
+    if (isSaving) {
+      event.preventDefault();
+      return;
+    }
+    onCancel();
+  }
+
+  function handleQuantityInformed() {
+    setInformedQuantity(item.pickedQuantity);
+    setResponse(null);
+    setError(null);
   }
 
   return (
-    <dialog ref={dialogRef} className={styles.dialog} onCancel={onCancel}>
+    <dialog ref={dialogRef} className={styles.dialog} onCancel={handleEscape}>
       <form onSubmit={handleSubmit}>
         <h2 className={styles.title}>Llamar al cliente</h2>
         <p className={styles.description}>
           Llama a {order.customerName} al{' '}
           <a href={`tel:${order.customerPhone}`}>{order.customerPhone}</a> y cuéntale que{' '}
-          {describeShortage(item)}.
+          {describeShortage(item.productName, informedQuantity, item.quantity)}.
         </p>
 
-        <fieldset className={styles.reasonList}>
+        {hasQuantityChanged && (
+          <div className={styles.notice} role="alert">
+            <p>
+              Las unidades recogidas cambiaron: ahora{' '}
+              {describeShortage(item.productName, item.pickedQuantity, item.quantity)}. Infórmale al
+              cliente la cantidad nueva y vuelve a elegir su respuesta.
+            </p>
+            <button
+              className="button"
+              type="button"
+              onClick={handleQuantityInformed}
+              disabled={isSaving}
+            >
+              Ya le informé
+            </button>
+          </div>
+        )}
+
+        <fieldset className={styles.reasonList} disabled={isSaving}>
           <legend>¿Qué respondió el cliente?</legend>
           {CUSTOMER_RESPONSES.map((option) => (
             <label key={option} className={styles.reasonOption}>
@@ -74,6 +132,7 @@ export function CustomerCallDialog({ order, item, onRecord, onCancel }: Customer
               Código del producto nuevo
               <input
                 className={styles.commentInput}
+                disabled={isSaving}
                 value={productCode}
                 onChange={(event) => setProductCode(event.target.value)}
                 autoComplete="off"
@@ -83,6 +142,7 @@ export function CustomerCallDialog({ order, item, onRecord, onCancel }: Customer
               Cantidad
               <input
                 className={styles.commentInput}
+                disabled={isSaving}
                 type="number"
                 inputMode="numeric"
                 min={1}
@@ -101,8 +161,20 @@ export function CustomerCallDialog({ order, item, onRecord, onCancel }: Customer
           </p>
         )}
 
+        {/* Si las unidades cambiaron, el aviso de arriba ya explica el rechazo de la API. */}
+        {error && !hasQuantityChanged && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+
         <div className={styles.actions}>
-          <button className={`button ${styles.actionButton}`} type="button" onClick={onCancel}>
+          <button
+            className={`button ${styles.actionButton}`}
+            type="button"
+            onClick={onCancel}
+            disabled={isSaving}
+          >
             Volver
           </button>
           <button
@@ -110,7 +182,7 @@ export function CustomerCallDialog({ order, item, onRecord, onCancel }: Customer
             type="submit"
             disabled={!canRecord}
           >
-            Registrar
+            {isSaving ? 'Registrando…' : 'Registrar'}
           </button>
         </div>
       </form>
@@ -130,9 +202,9 @@ function readNewProduct(productCode: string, quantity: string): NewProductInput 
   return code !== '' && isValidAmount ? { productCode: code, quantity: amount } : null;
 }
 
-/** Qué le informa el picker al cliente: por ejemplo, «solo había 3 de las 5 unidades». */
-function describeShortage(item: PickerOrderItem): string {
-  return item.pickedQuantity === 0
-    ? `no hay ${item.productName}`
-    : `de ${item.productName} solo hay ${item.pickedQuantity} de ${item.quantity} unidades`;
+/** Qué le informa el picker al cliente: por ejemplo, «solo hay 3 de 5 unidades». */
+function describeShortage(productName: string, pickedQuantity: number, quantity: number): string {
+  return pickedQuantity === 0
+    ? `no hay ${productName}`
+    : `de ${productName} solo hay ${pickedQuantity} de ${quantity} unidades`;
 }

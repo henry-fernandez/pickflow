@@ -45,6 +45,10 @@ export function assertShortageTransition(
   role: Role,
 ): void {
   if (!canShortageTransition(shortage.status, nextStatus, role)) {
+    // Una acción repetida (doble toque, otra pestaña) pide el estado en que el caso ya está.
+    if (shortage.status === nextStatus) {
+      throw new HttpError(409, `El faltante ya está ${SHORTAGE_STATUS_LABELS[nextStatus]}`);
+    }
     throw new HttpError(
       409,
       `El faltante está ${SHORTAGE_STATUS_LABELS[shortage.status]} y no puede pasar a ${SHORTAGE_STATUS_LABELS[nextStatus]}`,
