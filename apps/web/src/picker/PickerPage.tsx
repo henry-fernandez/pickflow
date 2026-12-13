@@ -144,6 +144,19 @@ export function PickerPage() {
   }
 
   /**
+   * Registra una llamada sin respuesta (REQUISITOS 7.5). Como la respuesta del cliente, envía el
+   * último evento del caso: un doble toque no suma dos intentos. Devuelve el error, o null.
+   */
+  async function handleNoAnswer(item: PickerOrderItem): Promise<string | null> {
+    if (!item.shortage) {
+      return null;
+    }
+    const path = `/api/picker/order/shortages/${item.shortage.id}/no-answer`;
+    const lastEventId = item.shortage.lastEventId;
+    return runAction(() => apiRequest('POST', path, { lastEventId }));
+  }
+
+  /**
    * Muestra el cambio al instante y lo guarda en la API. Si falla, vuelve a mostrar la cantidad
    * anterior: nunca se aparenta haber guardado una marca (REQUISITOS 9). Luego recarga el pedido,
    * porque la API pudo guardarlo aunque la respuesta no llegara. Si la pantalla quedara
@@ -189,6 +202,7 @@ export function PickerPage() {
         onPause={handlePause}
         onReportShortage={handleReportShortage}
         onRecordCall={handleRecordCall}
+        onNoAnswer={handleNoAnswer}
         onClose={handleClose}
       />
     );

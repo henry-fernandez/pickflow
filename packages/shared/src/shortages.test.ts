@@ -45,4 +45,23 @@ describe('canShortageTransition', () => {
     expect(canShortageTransition('customer_decided', 'found', 'picker')).toBe(false);
     expect(canShortageTransition('order_cancelled', 'warehouse_search', 'expert')).toBe(false);
   });
+
+  it('el picker pasa al experto un cliente que no contesta, solo desde la llamada', () => {
+    expect(canShortageTransition('customer_call', 'no_answer', 'picker')).toBe(true);
+    expect(canShortageTransition('expert_review', 'no_answer', 'picker')).toBe(false);
+    expect(canShortageTransition('customer_call', 'no_answer', 'expert')).toBe(false);
+  });
+
+  it('con un cliente que no contesta, el experto omite o sigue esperando; nadie más', () => {
+    expect(canShortageTransition('no_answer', 'expert_omitted', 'expert')).toBe(true);
+    expect(canShortageTransition('no_answer', 'customer_call', 'expert')).toBe(true);
+    expect(canShortageTransition('no_answer', 'expert_omitted', 'picker')).toBe(false);
+    expect(canShortageTransition('no_answer', 'customer_decided', 'picker')).toBe(false);
+    expect(canShortageTransition('customer_call', 'expert_omitted', 'expert')).toBe(false);
+  });
+
+  it('un caso omitido por el experto no cambia más', () => {
+    expect(canShortageTransition('expert_omitted', 'customer_call', 'expert')).toBe(false);
+    expect(canShortageTransition('expert_omitted', 'found', 'picker')).toBe(false);
+  });
 });

@@ -1,7 +1,9 @@
 // Diálogo para registrar la llamada al cliente por un faltante (REQUISITOS 7.4). Muestra a quién
 // llamar y qué informarle; el picker elige lo que respondió el cliente y, si pidió un sustituto u
-// otro producto, ingresa su código y cantidad. La llamada en sí ocurre fuera de la app.
+// otro producto, ingresa su código y cantidad. Si el cliente no contesta, lo registra como un
+// intento (REQUISITOS 7.5). La llamada en sí ocurre fuera de la app.
 import {
+  CALL_ATTEMPTS_LIMIT,
   CUSTOMER_RESPONSE_LABELS,
   CUSTOMER_RESPONSES,
   NEW_PRODUCT_MAX_QUANTITY,
@@ -26,10 +28,18 @@ type CustomerCallDialogProps = {
     newProduct: NewProductInput | null,
     shownPickedQuantity: number,
   ) => Promise<string | null>;
+  /** Registra una llamada sin respuesta; devuelve el error de la API, o null si se guardó. */
+  onNoAnswer: () => Promise<string | null>;
   onCancel: () => void;
 };
 
-export function CustomerCallDialog({ order, item, onRecord, onCancel }: CustomerCallDialogProps) {
+export function CustomerCallDialog({
+  order,
+  item,
+  onRecord,
+  onNoAnswer,
+  onCancel,
+}: CustomerCallDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [response, setResponse] = useState<CustomerResponse | null>(null);
   const [productCode, setProductCode] = useState('');
@@ -54,17 +64,19 @@ export function CustomerCallDialog({ order, item, onRecord, onCancel }: Customer
     dialogRef.current?.showModal();
   }, []);
 
-  // Si la API rechaza la respuesta, el diálogo sigue abierto con lo elegido y muestra el motivo.
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    if (!response || !canRecord) {
-      return;
-    }
+  // Si la API rechaza lo registrado, el diálogo sigue abierto con lo elegido y muestra el motivo.
+  async function save(action: () => Promise<string | null>) {
     setError(null);
     setIsSaving(true);
-    const problem = await onRecord(response, newProduct, informedQuantity);
-    setError(problem);
+    setError(await action());
     setIsSaving(false);
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (response && canRecord) {
+      void save(() => onRecord(response, newProduct, informedQuantity));
+    }
   }
 
   // Mientras se guarda, nada cambia en el diálogo: así muestra la respuesta que se está registrando.
@@ -109,6 +121,12 @@ export function CustomerCallDialog({ order, item, onRecord, onCancel }: Customer
             </button>
           </div>
         )}
+
+        <NoAnswerAttempt
+          callAttempts={item.shortage?.callAttempts ?? 0}
+          isDisabled={isSaving}
+          onNoAnswer={() => void save(onNoAnswer)}
+        />
 
         <fieldset className={styles.reasonList} disabled={isSaving}>
           <legend>¿Qué respondió el cliente?</legend>
@@ -187,6 +205,32 @@ export function CustomerCallDialog({ order, item, onRecord, onCancel }: Customer
         </div>
       </form>
     </dialog>
+  );
+}
+
+type NoAnswerAttemptProps = {
+  callAttempts: number;
+  isDisabled: boolean;
+  onNoAnswer: () => void;
+};
+
+/**
+ * Registro de una llamada sin respuesta (REQUISITOS 7.5). Avisa antes del último intento que, si
+ * tampoco contesta, el caso vuelve al experto: nada se sustituye ni se omite sin el cliente.
+ */
+function NoAnswerAttempt({ callAttempts, isDisabled, onNoAnswer }: NoAnswerAttemptProps) {
+  const attempt = callAttempts + 1;
+  const isLastAttempt = attempt === CALL_ATTEMPTS_LIMIT;
+  return (
+    <div className={styles.noAnswer}>
+      <p>
+        ¿No contesta? Registra el intento {attempt} de {CALL_ATTEMPTS_LIMIT}.
+        {isLastAttempt && ' Es el último: el caso vuelve al experto.'}
+      </p>
+      <button className="button" type="button" disabled={isDisabled} onClick={onNoAnswer}>
+        No contesta
+      </button>
+    </div>
   );
 }
 

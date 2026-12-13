@@ -1,6 +1,6 @@
 // Pantalla del experto (REQUISITOS 7.3): los faltantes que no se encontraron en el almacén, con
-// los datos del producto y un diagnóstico sugerido. La decisión siempre es del experto. Se usa en
-// la computadora (REQUISITOS 3).
+// los datos del producto y un diagnóstico sugerido, y los de clientes que no contestan (REQUISITOS
+// 7.5). La decisión siempre es del experto. Se usa en la computadora (REQUISITOS 3).
 import {
   DIAGNOSIS_LABELS,
   SHORTAGE_REASON_LABELS,
@@ -8,6 +8,7 @@ import {
   daysSince,
   type ExpertDecision,
   type ExpertShortage,
+  type NoAnswerDecision,
 } from '@pickflow/shared';
 import { useState } from 'react';
 import { ApiError, apiRequest } from '../api.ts';
@@ -16,12 +17,20 @@ import { Countdown } from '../components/Countdown.tsx';
 import { useNow } from '../components/useNow.ts';
 import { useShortageList } from '../components/useShortageList.ts';
 import styles from './ExpertPage.module.css';
+import { NoAnswerCard } from './NoAnswerCard.tsx';
 
-const CONFIRM_MESSAGES: Record<ExpertDecision, (shortage: ExpertShortage) => string> = {
+const CONFIRM_MESSAGES: Record<
+  ExpertDecision | NoAnswerDecision,
+  (shortage: ExpertShortage) => string
+> = {
   continue_search: (shortage) =>
     `¿Pedir que sigan buscando ${shortage.productName}? El caso vuelve al almacenero.`,
   authorize_call: (shortage) =>
     `¿Autorizar la llamada al cliente por ${shortage.productName}? El picker le informará el faltante.`,
+  keep_waiting: (shortage) =>
+    `¿Seguir esperando al cliente por ${shortage.productName}? El picker podrá volver a llamarlo.`,
+  authorize_omit: (shortage) =>
+    `¿Autorizar omitir ${shortage.productName}? El producto se quita del pedido.`,
 };
 
 export function ExpertPage() {
@@ -31,20 +40,33 @@ export function ExpertPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
-  // La decisión no se puede deshacer: se pide confirmación para evitar un clic accidental.
-  async function decide(shortage: ExpertShortage, decision: ExpertDecision, comment: string) {
+  // La decisión no se puede deshacer: se pide confirmación para evitar un clic accidental. Un caso
+  // del almacén envía además el diagnóstico que el experto tenía delante (REQUISITOS 7.3).
+  async function decide(
+    shortage: ExpertShortage,
+    decision: ExpertDecision | NoAnswerDecision,
+    comment: string,
+  ) {
     if (!window.confirm(CONFIRM_MESSAGES[decision](shortage))) {
       return;
     }
+    const path =
+      shortage.status === 'no_answer'
+        ? `/api/expert/shortages/${shortage.id}/no-answer-decision`
+        : `/api/expert/shortages/${shortage.id}/decision`;
+    const body =
+      shortage.status === 'no_answer'
+        ? { decision, comment, lastEventId: shortage.lastEventId }
+        : {
+            decision,
+            comment,
+            lastEventId: shortage.lastEventId,
+            shownDiagnosis: shortage.diagnosis,
+          };
     setActionError(null);
     setIsBusy(true);
     try {
-      await apiRequest('POST', `/api/expert/shortages/${shortage.id}/decision`, {
-        decision,
-        comment,
-        lastEventId: shortage.lastEventId,
-        shownDiagnosis: shortage.diagnosis,
-      });
+      await apiRequest('POST', path, body);
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : 'No se pudo completar la acción');
     } finally {
@@ -83,21 +105,31 @@ export function ExpertPage() {
         ) : shortages.length === 0 ? (
           <p className={styles.empty}>
             No hay faltantes por evaluar. Esta pantalla se actualiza sola cuando el almacenero no
-            encuentre un producto.
+            encuentre un producto o un cliente no conteste.
           </p>
         ) : (
+          // La clave incluye la ronda: si el caso volvió al almacén y regresó, la tarjeta se crea de
+          // nuevo y el comentario a medio escribir de la ronda anterior se descarta.
           <ul className={styles.list}>
-            {shortages.map((shortage) => (
-              // La clave incluye la ronda: si el caso volvió al almacén y regresó, la tarjeta se
-              // crea de nuevo y el comentario a medio escribir de la ronda anterior se descarta.
-              <ExpertShortageCard
-                key={`${shortage.id}-${shortage.lastEventId}`}
-                shortage={shortage}
-                now={now}
-                isBusy={isBusy}
-                onDecide={(decision, comment) => void decide(shortage, decision, comment)}
-              />
-            ))}
+            {shortages.map((shortage) =>
+              shortage.status === 'no_answer' ? (
+                <NoAnswerCard
+                  key={`${shortage.id}-${shortage.lastEventId}`}
+                  shortage={shortage}
+                  now={now}
+                  isBusy={isBusy}
+                  onDecide={(decision, comment) => void decide(shortage, decision, comment)}
+                />
+              ) : (
+                <ExpertShortageCard
+                  key={`${shortage.id}-${shortage.lastEventId}`}
+                  shortage={shortage}
+                  now={now}
+                  isBusy={isBusy}
+                  onDecide={(decision, comment) => void decide(shortage, decision, comment)}
+                />
+              ),
+            )}
           </ul>
         )}
       </main>

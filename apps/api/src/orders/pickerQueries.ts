@@ -9,6 +9,7 @@ import {
 } from '@pickflow/shared';
 import type pg from 'pg';
 import { HttpError } from '../httpErrors.ts';
+import { CURRENT_ROUND_CALL_ATTEMPTS } from '../shortages/callAttempts.ts';
 
 /**
  * Id del pedido asignado o en armado del picker. Las rutas del picker no reciben el id del pedido
@@ -80,6 +81,7 @@ async function getItemsBySection(pool: pg.Pool, orderId: number): Promise<Picker
                    'reason', last_shortage.reason,
                    'foundByPicker', last_shortage.found_by_picker,
                    'customerResponse', last_shortage.customer_response,
+                   'callAttempts', last_shortage.call_attempts,
                    'lastEventId', last_shortage.last_event_id
                  )
             END AS shortage,
@@ -105,6 +107,7 @@ async function getItemsBySection(pool: pg.Pool, orderId: number): Promise<Picker
        SELECT shortages.id, shortages.status, shortages.reason, shortages.customer_response,
               (SELECT max(shortage_events.id) FROM shortage_events
                WHERE shortage_events.shortage_id = shortages.id) AS last_event_id,
+              (SELECT count(*)::int ${CURRENT_ROUND_CALL_ATTEMPTS}) AS call_attempts,
               EXISTS (
                 SELECT 1 FROM shortage_events
                 WHERE shortage_events.shortage_id = shortages.id

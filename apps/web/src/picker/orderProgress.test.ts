@@ -66,6 +66,7 @@ function makeOrderWithDecision(customerResponse: CustomerResponse): PickerOrder 
     reason: 'not_enough_on_shelf',
     foundByPicker: false,
     customerResponse,
+    callAttempts: 0,
     lastEventId: 5,
   };
   return order;
@@ -86,6 +87,17 @@ describe('countOrderUnits', () => {
   it('no cuenta un producto que el cliente omitió', () => {
     expect(countOrderUnits(makeOrderWithDecision('omit'))).toEqual({ picked: 4, total: 4 });
   });
+
+  it('no cuenta un producto que el experto autorizó omitir', () => {
+    const order = makeOrderWithDecision('omit');
+    order.sections[0]!.items[1]!.shortage = {
+      ...order.sections[0]!.items[1]!.shortage!,
+      status: 'expert_omitted',
+      customerResponse: null,
+    };
+    expect(countOrderUnits(order)).toEqual({ picked: 4, total: 4 });
+    expect(countPendingUnits(order)).toBe(0);
+  });
 });
 
 describe('countPendingUnits', () => {
@@ -105,6 +117,7 @@ describe('countPendingUnits', () => {
       reason: 'not_enough_on_shelf',
       foundByPicker: false,
       customerResponse: 'omit',
+      callAttempts: 0,
       lastEventId: 5,
     };
     expect(countPendingUnits(order)).toBe(0);

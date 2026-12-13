@@ -1,5 +1,6 @@
 // Evaluación del experto (REQUISITOS 7.3): los casos que no se encontraron en el almacén, con los
-// datos del producto y un diagnóstico sugerido, y la decisión del experto.
+// datos del producto y un diagnóstico sugerido, y la decisión del experto. La lista incluye también
+// los casos cuyo cliente no contesta (REQUISITOS 7.5), que se deciden en noAnswer.ts.
 import {
   EXPERT_DECISION_STATUSES,
   getClosingDeadline,
@@ -13,14 +14,18 @@ import { withTransaction } from '../db/transaction.ts';
 import { HttpError } from '../httpErrors.ts';
 import {
   assertCurrentRound,
+  assertShortageStatus,
   assertShortageTransition,
   findPickersToNotify,
   lockShortage,
   recordShortageEvent,
 } from './shortageTransitions.ts';
+import { CURRENT_ROUND_CALL_ATTEMPTS } from './callAttempts.ts';
 
 type ExpertShortageRow = {
   id: number;
+  status: 'expert_review' | 'no_answer';
+  callAttempts: Date[];
   orderId: number;
   pickerName: string | null;
   productName: string;
@@ -38,10 +43,17 @@ type ExpertShortageRow = {
   lastEventId: number;
 };
 
-/** Casos que esperan al experto, el de hora límite más próxima primero. */
+/**
+ * Casos que esperan al experto, el de hora límite más próxima primero. Los de un cliente que no
+ * contesta traen las horas de sus llamadas sin respuesta.
+ */
 export async function listExpertShortages(pool: pg.Pool, now: Date): Promise<ExpertShortage[]> {
   const result = await pool.query<ExpertShortageRow>(
     `SELECT shortages.id,
+            shortages.status,
+            ARRAY(
+              SELECT attempts.created_at ${CURRENT_ROUND_CALL_ATTEMPTS} ORDER BY attempts.id
+            ) AS "callAttempts",
             shortages.order_id AS "orderId",
             users.display_name AS "pickerName",
             products.name AS "productName",
@@ -65,20 +77,23 @@ export async function listExpertShortages(pool: pg.Pool, now: Date): Promise<Exp
      JOIN products ON products.id = order_items.product_id
      JOIN sections ON sections.id = products.section_id
      LEFT JOIN users ON users.id = orders.picker_id
-     WHERE shortages.status = 'expert_review'
+     WHERE shortages.status IN ('expert_review', 'no_answer')
      ORDER BY orders.window_start, shortages.created_at, shortages.id`,
   );
 
-  return result.rows.map(({ windowStart, lastReceiptAt, lastSaleAt, ...shortage }) => ({
-    ...shortage,
-    lastReceiptAt: lastReceiptAt?.toISOString() ?? null,
-    lastSaleAt: lastSaleAt?.toISOString() ?? null,
-    diagnosis: suggestDiagnosis(
-      { systemStock: shortage.systemStock, lastReceiptAt, lastSaleAt },
-      now,
-    ),
-    closingDeadline: getClosingDeadline(windowStart).toISOString(),
-  }));
+  return result.rows.map(
+    ({ windowStart, lastReceiptAt, lastSaleAt, callAttempts, ...shortage }) => ({
+      ...shortage,
+      callAttempts: callAttempts.map((attempt) => attempt.toISOString()),
+      lastReceiptAt: lastReceiptAt?.toISOString() ?? null,
+      lastSaleAt: lastSaleAt?.toISOString() ?? null,
+      diagnosis: suggestDiagnosis(
+        { systemStock: shortage.systemStock, lastReceiptAt, lastSaleAt },
+        now,
+      ),
+      closingDeadline: getClosingDeadline(windowStart).toISOString(),
+    }),
+  );
 }
 
 /**
@@ -95,6 +110,7 @@ export async function decideShortage(
 ): Promise<number[]> {
   return withTransaction(pool, async (client) => {
     const shortage = await lockShortage(client, shortageId);
+    assertShortageStatus(shortage, 'expert_review');
     assertShortageTransition(shortage, EXPERT_DECISION_STATUSES[input.decision], 'expert');
     await assertCurrentRound(client, shortageId, input.lastEventId);
     // Si la sugerencia cambió mientras la tarjeta estaba abierta (por ejemplo, un ingreso dejó de

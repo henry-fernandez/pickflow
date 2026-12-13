@@ -69,6 +69,11 @@ export type PickerItemShortage = {
   foundByPicker: boolean;
   /** Lo que respondió el cliente en la llamada; null mientras no responda (REQUISITOS 7.4). */
   customerResponse: CustomerResponse | null;
+  /**
+   * Llamadas sin respuesta desde que se autorizó llamar o el experto decidió seguir esperando
+   * (REQUISITOS 7.5).
+   */
+  callAttempts: number;
   /** Último evento del historial: la respuesta del cliente lo envía para probar que es de esta ronda. */
   lastEventId: number;
 };
@@ -135,9 +140,15 @@ export type WarehouseShortage = {
   lastEventId: number;
 };
 
-/** Faltante que espera la decisión del experto, con los datos del producto (REQUISITOS 7.3). */
+/**
+ * Faltante que espera la decisión del experto, con los datos del producto: uno que el almacén no
+ * encontró (REQUISITOS 7.3) o uno cuyo cliente no contesta (REQUISITOS 7.5).
+ */
 export type ExpertShortage = {
   id: number;
+  status: 'expert_review' | 'no_answer';
+  /** Horas de las llamadas sin respuesta de la última ronda; vacío si el caso viene del almacén. */
+  callAttempts: string[];
   orderId: number;
   /** Picker que tiene ahora el pedido; null si está pausado. */
   pickerName: string | null;

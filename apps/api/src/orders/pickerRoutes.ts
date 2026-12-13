@@ -6,6 +6,7 @@
 import {
   customerResponseSchema,
   idParamSchema,
+  noAnswerSchema,
   pauseOrderSchema,
   pickerOrderActionSchema,
   reportShortageSchema,
@@ -17,6 +18,7 @@ import { requireRole } from '../auth/middleware.ts';
 import { parseInput } from '../httpErrors.ts';
 import type { RealtimeNotifier } from '../realtime.ts';
 import { recordCustomerResponse } from '../shortages/customerCall.ts';
+import { recordNoAnswer } from '../shortages/noAnswer.ts';
 import { reportShortage } from '../shortages/reportShortage.ts';
 import { getActivePickerOrder } from './pickerQueries.ts';
 import { closeOrder, confirmOrder, pauseOrder, updatePickedQuantity } from './picking.ts';
@@ -69,6 +71,15 @@ export function createPickerRouter(pool: pg.Pool, notifier: RealtimeNotifier) {
     const shortageId = parseInput(idParamSchema, req.params.shortageId);
     const input = parseInput(customerResponseSchema, req.body);
     await recordCustomerResponse(pool, res.locals.user!.id, shortageId, input);
+    notifier.shortagesChanged([res.locals.user!.id]);
+    res.status(204).end();
+  });
+
+  // Llamada sin respuesta (REQUISITOS 7.5): al último intento, el experto recibe el caso al instante.
+  router.post('/order/shortages/:shortageId/no-answer', async (req, res) => {
+    const shortageId = parseInput(idParamSchema, req.params.shortageId);
+    const input = parseInput(noAnswerSchema, req.body);
+    await recordNoAnswer(pool, res.locals.user!.id, shortageId, input);
     notifier.shortagesChanged([res.locals.user!.id]);
     res.status(204).end();
   });

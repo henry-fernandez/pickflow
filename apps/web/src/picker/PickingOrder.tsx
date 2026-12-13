@@ -32,6 +32,7 @@ type PickingOrderProps = {
     newProduct: NewProductInput | null,
     shownPickedQuantity: number,
   ) => Promise<string | null>;
+  onNoAnswer: (item: PickerOrderItem) => Promise<string | null>;
   onClose: () => void;
 };
 
@@ -43,6 +44,7 @@ export function PickingOrder({
   onPause,
   onReportShortage,
   onRecordCall,
+  onNoAnswer,
   onClose,
 }: PickingOrderProps) {
   const [isPauseDialogOpen, setIsPauseDialogOpen] = useState(false);
@@ -141,6 +143,14 @@ export function PickingOrder({
             // El diálogo sigue abierto hasta que la respuesta se guarda: si la API la rechaza (por
             // ejemplo, un código mal escrito), el picker corrige el dato sin volver a empezar.
             const error = await onRecordCall(callItem, response, newProduct, shownPickedQuantity);
+            if (error === null) {
+              setCallShortageId(null);
+            }
+            return error;
+          }}
+          onNoAnswer={async () => {
+            // Con el intento guardado, el picker vuelve a la lista: llamará otra vez más tarde.
+            const error = await onNoAnswer(callItem);
             if (error === null) {
               setCallShortageId(null);
             }

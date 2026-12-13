@@ -13,7 +13,7 @@ import {
 import { hasOpenShortage, resolveShortageFoundByPicker } from '../shortages/shortageTransitions.ts';
 import { savePause } from './pausing.ts';
 import { requireActiveOrderId } from './pickerQueries.ts';
-import { IS_DECIDED_BY_CUSTOMER } from './unitCounts.ts';
+import { IS_RESOLVED_BY_DECISION } from './unitCounts.ts';
 
 /**
  * El picker recibe el pedido y lo confirma: pasa de asignado a en armado (REQUISITOS 6).
@@ -80,9 +80,9 @@ export async function updatePickedQuantity(
     }
 
     const item = await findOrderItem(client, order.id, itemId);
-    // Lo que el cliente decidió no se cambia marcando: por ejemplo, un producto omitido no vuelve.
-    if (item.isDecidedByCustomer) {
-      throw new HttpError(409, 'El cliente ya decidió sobre este producto');
+    // Lo que se decidió no se cambia marcando: por ejemplo, un producto omitido no vuelve.
+    if (item.isResolvedByDecision) {
+      throw new HttpError(409, 'Ya se decidió qué hacer con este producto');
     }
     if (item.pickedQuantity !== previousPickedQuantity) {
       throw new HttpError(409, 'La cantidad de este producto cambió. Revísala y vuelve a marcar');
@@ -142,7 +142,7 @@ export async function closeOrder(pool: pg.Pool, pickerId: number, orderId: numbe
 
     const missing = await client.query(
       `SELECT 1 FROM order_items
-       WHERE order_id = $1 AND picked_quantity < quantity AND NOT ${IS_DECIDED_BY_CUSTOMER}`,
+       WHERE order_id = $1 AND picked_quantity < quantity AND NOT ${IS_RESOLVED_BY_DECISION}`,
       [order.id],
     );
     if (missing.rows.length > 0) {
@@ -170,7 +170,7 @@ export async function closeOrder(pool: pg.Pool, pickerId: number, orderId: numbe
   });
 }
 
-type OrderItemToMark = { quantity: number; pickedQuantity: number; isDecidedByCustomer: boolean };
+type OrderItemToMark = { quantity: number; pickedQuantity: number; isResolvedByDecision: boolean };
 
 // Se busca el producto dentro del pedido del picker: un id de otro pedido da 404.
 // FOR UPDATE: dos marcas del mismo producto a la vez se guardan una después de la otra.
@@ -181,7 +181,7 @@ async function findOrderItem(
 ): Promise<OrderItemToMark> {
   const result = await client.query<OrderItemToMark>(
     `SELECT quantity, picked_quantity AS "pickedQuantity",
-            ${IS_DECIDED_BY_CUSTOMER} AS "isDecidedByCustomer"
+            ${IS_RESOLVED_BY_DECISION} AS "isResolvedByDecision"
      FROM order_items
      WHERE id = $1 AND order_id = $2 FOR UPDATE`,
     [itemId, orderId],

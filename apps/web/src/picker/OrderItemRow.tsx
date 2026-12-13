@@ -1,9 +1,13 @@
 // Un producto del pedido con sus botones para marcar unidades: quitar una, agregar una o todas.
 // El marcado es por unidades, "3 de 5" (REQUISITOS 6). Si falta, se reporta desde aquí, se ve en
 // qué va el caso (REQUISITOS 7.1) y, con la llamada autorizada, se registra la respuesta del
-// cliente (REQUISITOS 7.4).
-import { OPEN_SHORTAGE_STATUSES, type PickerOrderItem } from '@pickflow/shared';
-import { isItemResolved } from './orderProgress.ts';
+// cliente o que no contesta (REQUISITOS 7.4 y 7.5).
+import {
+  CALL_ATTEMPTS_LIMIT,
+  OPEN_SHORTAGE_STATUSES,
+  type PickerOrderItem,
+} from '@pickflow/shared';
+import { isItemResolved, isResolvedByDecision } from './orderProgress.ts';
 import styles from './PickerPage.module.css';
 
 type OrderItemRowProps = {
@@ -24,8 +28,8 @@ export function OrderItemRow({
   onRecordCall,
 }: OrderItemRowProps) {
   const isResolved = isItemResolved(item);
-  // Lo que decidió el cliente ya no se cambia marcando unidades; la API también lo rechaza.
-  const isDecidedByCustomer = item.shortage?.status === 'customer_decided';
+  // Lo que se decidió ya no se cambia marcando unidades; la API también lo rechaza.
+  const isDecided = isResolvedByDecision(item);
   const hasOpenShortage =
     item.shortage !== null && OPEN_SHORTAGE_STATUSES.includes(item.shortage.status);
   const shortageMessage = describeShortage(item);
@@ -49,7 +53,7 @@ export function OrderItemRow({
           className={`button ${styles.stepButton}`}
           type="button"
           aria-label={`Quitar una unidad de ${item.productName}`}
-          disabled={isDisabled || isDecidedByCustomer || item.pickedQuantity === 0}
+          disabled={isDisabled || isDecided || item.pickedQuantity === 0}
           onClick={() => onChangeQuantity(item, item.pickedQuantity - 1)}
         >
           −
@@ -133,9 +137,17 @@ function describeShortage(item: PickerOrderItem): string | null {
     case 'expert_review':
       return 'No se encontró en el almacén: lo evalúa el experto.';
     case 'customer_call':
-      return 'El experto autorizó llamar al cliente.';
+      return shortage.callAttempts === 0
+        ? 'El experto autorizó llamar al cliente.'
+        : `El cliente no contestó (${shortage.callAttempts} de ${CALL_ATTEMPTS_LIMIT} intentos): vuelve a llamarlo.`;
+    case 'no_answer':
+      return `El cliente no contestó ${CALL_ATTEMPTS_LIMIT} veces: el experto decide si omitirlo o seguir esperando.`;
     case 'customer_decided':
       return describeCustomerDecision(item);
+    case 'expert_omitted':
+      return item.pickedQuantity > 0
+        ? 'El experto autorizó omitirlo: devuelve al estante las unidades recogidas.'
+        : 'El experto autorizó omitir el producto.';
     case 'order_cancelled':
       return null;
   }

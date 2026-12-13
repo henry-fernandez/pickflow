@@ -2,7 +2,7 @@
 
 Aplicación web para coordinar el armado de pedidos online en un supermercado: el picker arma el pedido desde su celular, y cuando falta un producto, el caso pasa por el almacén, el experto y el cliente sin salir de la app.
 
-> **Estado:** etapa 1 terminada y desplegada en [pickflow-mru3.onrender.com](https://pickflow-mru3.onrender.com) (usuarios de demostración más abajo; la primera visita puede tardar cerca de un minuto). Etapa 2 en curso: ya se pueden pausar y reanudar pedidos y las pantallas se actualizan en tiempo real. El picker reporta faltantes que el almacenero busca, el experto evalúa los que no se encuentran y, cuando autoriza llamar al cliente, el picker registra su respuesta. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
+> **Estado:** etapa 1 terminada y desplegada en [pickflow-mru3.onrender.com](https://pickflow-mru3.onrender.com) (usuarios de demostración más abajo; la primera visita puede tardar cerca de un minuto). Etapa 2 en curso: ya se pueden pausar y reanudar pedidos y las pantallas se actualizan en tiempo real. El picker reporta faltantes que el almacenero busca, el experto evalúa los que no se encuentran y, cuando autoriza llamar al cliente, el picker registra su respuesta o que no contesta. Los requisitos están en [docs/REQUISITOS.md](docs/REQUISITOS.md).
 
 ## Por qué existe
 
@@ -16,7 +16,7 @@ PickFlow nace de esas observaciones.
 
 ## Qué hace
 
-Ya están la pantalla del picker, el panel del asignador, la pausa de pedidos, el tiempo real, el reporte de faltantes con la búsqueda en almacén y la evaluación del experto con su diagnóstico sugerido, y el registro de la llamada al cliente. El cliente que no contesta, el área de apoyo y el comentario automático del caso llegan con el resto de la etapa 2.
+Ya están la pantalla del picker, el panel del asignador, la pausa de pedidos, el tiempo real, el reporte de faltantes con la búsqueda en almacén y la evaluación del experto con su diagnóstico sugerido, y el registro de la llamada al cliente, incluido el cliente que no contesta. El área de apoyo y el comentario automático del caso llegan con el resto de la etapa 2.
 
 - **Picker:** pedido agrupado por secciones y en orden de recorrido, progreso que nunca se pierde y cuenta regresiva hasta la hora límite del pedido.
 - **Faltantes como casos con estados:** reporte, búsqueda en almacén, evaluación del experto, llamada al cliente y cierre, con notificaciones en tiempo real e historial completo.
@@ -83,6 +83,7 @@ Para probar el flujo completo:
 7. Para probar un faltante, toca **Faltante** en un producto incompleto y elige el motivo. Entra como `almacenero` en otro navegador: el caso aparece al instante y, al responder **Encontrado** o **No encontrado**, el picker ve el resultado en el producto. El asignador ve en **Seguimiento** cuántos faltantes abiertos tiene el pedido.
 8. Si el almacenero responde **No encontrado**, entra como `experto` en otro navegador: ve el caso con el stock, el último ingreso, las ventas y un diagnóstico sugerido. **Seguir buscando** devuelve el caso al almacenero con el comentario del experto; **Autorizar llamada al cliente** deja el caso listo para la llamada.
 9. Con la llamada autorizada, el picker ve **Registrar llamada** en el producto, con el nombre y el teléfono del cliente. Elige lo que respondió: aceptar lo disponible, omitir, sustituir o agregar otro producto (con su código y cantidad; el producto nuevo aparece en la lista para recogerlo) o cancelar todo el pedido. Un producto decidido por el cliente ya no frena el cierre del pedido; si el cliente cancela, el picker queda libre y el asignador ve el pedido cancelado.
+10. Si el cliente no contesta, en el mismo diálogo toca **No contesta**: cada intento queda registrado. Al tercero, el caso vuelve al experto con las horas de las llamadas, y decide **Autorizar omitir** (el producto se quita del pedido) o **Seguir esperando** (el picker vuelve a tener tres intentos, aunque el pedido ya pasó su hora límite). Nada se sustituye ni se omite solo.
 
 | Comando                       | Qué hace                                                  |
 | ----------------------------- | --------------------------------------------------------- |

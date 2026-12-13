@@ -1,10 +1,11 @@
-import type {
-  CustomerResponse,
-  ExpertShortage,
-  PendingOrder,
-  PickerOrder,
-  TrackedOrder,
-  WarehouseShortage,
+import {
+  CALL_ATTEMPTS_LIMIT,
+  type CustomerResponse,
+  type ExpertShortage,
+  type PendingOrder,
+  type PickerOrder,
+  type TrackedOrder,
+  type WarehouseShortage,
 } from '@pickflow/shared';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.ts';
@@ -130,6 +131,7 @@ describe('POST /api/picker/order/items/:id/shortage', () => {
       reason: 'expired_or_damaged',
       foundByPicker: false,
       customerResponse: null,
+      callAttempts: 0,
       lastEventId: expect.any(Number),
     });
   });
@@ -692,7 +694,7 @@ describe('llamada al cliente', () => {
       pickedQuantity: item!.pickedQuantity + 1,
     });
     expect(mark.status).toBe(409);
-    expect(await mark.json()).toEqual({ error: 'El cliente ya decidió sobre este producto' });
+    expect(await mark.json()).toEqual({ error: 'Ya se decidió qué hacer con este producto' });
     expect((await report(item!.id)).status).toBe(409);
   });
 
@@ -839,5 +841,176 @@ describe('llamada al cliente', () => {
     expect((await answer(shortageId, 'accept_available', {}, clerkCookie)).status).toBe(403);
     const otherPicker = await loginAs(server.baseUrl, 'picker2', DEMO_PASSWORD);
     expect((await answer(shortageId, 'accept_available', {}, otherPicker)).status).toBe(404);
+  });
+});
+
+/** Una llamada sin respuesta, con la ronda actual del caso como la enviaría la pantalla. */
+async function noAnswer(shortageId: number, cookie = pickerCookie) {
+  return request(cookie, 'POST', `/api/picker/order/shortages/${shortageId}/no-answer`, {
+    lastEventId: await getLastEventId(shortageId),
+  });
+}
+
+/** El picker llama tres veces sin respuesta: el caso vuelve al experto. */
+async function sendFirstItemToNoAnswer(): Promise<number> {
+  const shortageId = await sendFirstItemToCall();
+  for (let attempt = 1; attempt <= CALL_ATTEMPTS_LIMIT; attempt++) {
+    await noAnswer(shortageId);
+  }
+  return shortageId;
+}
+
+async function decideNoAnswer(
+  shortageId: number,
+  decision: string,
+  body: object = {},
+  cookie = expertCookie,
+) {
+  return request(cookie, 'POST', `/api/expert/shortages/${shortageId}/no-answer-decision`, {
+    decision,
+    lastEventId: await getLastEventId(shortageId),
+    ...body,
+  });
+}
+
+const getShortageStatus = async (shortageId: number) =>
+  (await pool.query('SELECT status FROM shortages WHERE id = $1', [shortageId])).rows[0].status;
+
+describe('cliente que no contesta', () => {
+  it('cada llamada sin respuesta queda en el historial y el picker ve los intentos', async () => {
+    const shortageId = await sendFirstItemToCall();
+    expect((await noAnswer(shortageId)).status).toBe(204);
+    expect((await noAnswer(shortageId)).status).toBe(204);
+
+    const [item] = await getItems();
+    expect(item!.shortage).toMatchObject({ status: 'customer_call', callAttempts: 2 });
+    const events = await pool.query(
+      `SELECT type, user_id, created_at IS NOT NULL AS has_time
+       FROM shortage_events WHERE shortage_id = $1 AND type = 'no_answer'`,
+      [shortageId],
+    );
+    expect(events.rows).toEqual([
+      { type: 'no_answer', user_id: PICKER_1, has_time: true },
+      { type: 'no_answer', user_id: PICKER_1, has_time: true },
+    ]);
+  });
+
+  it('al último intento el caso vuelve al experto con las horas de las llamadas', async () => {
+    const shortageId = await sendFirstItemToNoAnswer();
+    expect(await getShortageStatus(shortageId)).toBe('no_answer');
+
+    const shown = (await listExpertShortages()).find((shortage) => shortage.id === shortageId);
+    expect(shown).toMatchObject({ status: 'no_answer' });
+    expect(shown!.callAttempts).toHaveLength(CALL_ATTEMPTS_LIMIT);
+    expect((await getTrackedOrder()).openShortages).toBe(1);
+    expect((await noAnswer(shortageId)).status).toBe(409);
+  });
+
+  it('sin respuesta del cliente no se sustituye, no se omite solo ni se cierra el pedido', async () => {
+    const shortageId = await sendFirstItemToNoAnswer();
+    const product = await findProductOutsideOrder();
+    const substitute = await answer(shortageId, 'substitute', {
+      newProduct: { productCode: product.code, quantity: 1 },
+    });
+    expect(substitute.status).toBe(409);
+    await completeOtherItems(shortageId);
+    expect((await closeOrder()).status).toBe(409);
+    expect(await getShortageStatus(shortageId)).toBe('no_answer');
+  });
+
+  it('autorizar omitir cierra el caso y el producto deja de contar en el avance', async () => {
+    const shortageId = await sendFirstItemToNoAnswer();
+    await completeOtherItems(shortageId);
+    const response = await decideNoAnswer(shortageId, 'authorize_omit', {
+      comment: 'El cliente no contestó en 20 minutos',
+    });
+    expect(response.status).toBe(204);
+
+    const item = (await getItems()).find((orderItem) => orderItem.shortage?.id === shortageId);
+    expect(item!.shortage!.status).toBe('expert_omitted');
+    const tracked = await getTrackedOrder();
+    expect(tracked.pickedUnits).toBe(tracked.totalUnits);
+    const mark = await request(pickerCookie, 'PUT', `/api/picker/order/items/${item!.id}`, {
+      previousPickedQuantity: item!.pickedQuantity,
+      pickedQuantity: item!.pickedQuantity + 1,
+    });
+    expect(await mark.json()).toEqual({ error: 'Ya se decidió qué hacer con este producto' });
+
+    const events = await pool.query(
+      `SELECT type, user_id, comment FROM shortage_events WHERE shortage_id = $1 ORDER BY id`,
+      [shortageId],
+    );
+    expect(events.rows.at(-1)).toEqual({
+      type: 'authorize_omit',
+      user_id: EXPERT_ID,
+      comment: 'El cliente no contestó en 20 minutos',
+    });
+    expect((await closeOrder()).status).toBe(204);
+  });
+
+  it('seguir esperando devuelve la llamada con nuevos intentos, aunque pasó la hora límite', async () => {
+    const shortageId = await sendFirstItemToNoAnswer();
+    await pool.query(
+      `UPDATE orders SET window_start = date_trunc('hour', now()) - interval '1 hour' WHERE id = $1`,
+      [ORDER_ID],
+    );
+    expect((await decideNoAnswer(shortageId, 'keep_waiting')).status).toBe(204);
+
+    const item = (await getItems()).find((orderItem) => orderItem.shortage?.id === shortageId);
+    expect(item!.shortage).toMatchObject({ status: 'customer_call', callAttempts: 0 });
+    expect((await noAnswer(shortageId)).status).toBe(204);
+    expect((await answer(shortageId, 'accept_available')).status).toBe(204);
+  });
+
+  it('cada decisión del experto vale solo en su estado', async () => {
+    const inReview = await sendFirstItemToExpert();
+    expect((await decideNoAnswer(inReview, 'keep_waiting')).status).toBe(409);
+    expect((await decideNoAnswer(inReview, 'authorize_omit')).status).toBe(409);
+
+    await decide(inReview, { decision: 'authorize_call' });
+    expect((await decideNoAnswer(inReview, 'authorize_omit')).status).toBe(409);
+    for (let attempt = 1; attempt <= CALL_ATTEMPTS_LIMIT; attempt++) {
+      await noAnswer(inReview);
+    }
+    expect((await decide(inReview, { decision: 'authorize_call' })).status).toBe(409);
+    expect(await getShortageStatus(inReview)).toBe('no_answer');
+  });
+
+  it('responde 409 si el intento o la decisión vienen de una ronda anterior', async () => {
+    const shortageId = await sendFirstItemToCall();
+    const staleEventId = await getLastEventId(shortageId);
+    await noAnswer(shortageId);
+    const repeated = await request(
+      pickerCookie,
+      'POST',
+      `/api/picker/order/shortages/${shortageId}/no-answer`,
+      { lastEventId: staleEventId },
+    );
+    expect(repeated.status).toBe(409);
+
+    await noAnswer(shortageId);
+    await noAnswer(shortageId);
+    const staleDecision = await decideNoAnswer(shortageId, 'keep_waiting', {
+      lastEventId: staleEventId,
+    });
+    expect(staleDecision.status).toBe(409);
+  });
+
+  it('responde 400 con una decisión desconocida', async () => {
+    const shortageId = await sendFirstItemToNoAnswer();
+    expect((await decideNoAnswer(shortageId, 'substitute')).status).toBe(400);
+  });
+
+  it('solo el picker del pedido registra los intentos y solo el experto decide', async () => {
+    const shortageId = await sendFirstItemToCall();
+    expect((await noAnswer(shortageId, clerkCookie)).status).toBe(403);
+    const otherPicker = await loginAs(server.baseUrl, 'picker2', DEMO_PASSWORD);
+    expect((await noAnswer(shortageId, otherPicker)).status).toBe(404);
+
+    await noAnswer(shortageId);
+    await noAnswer(shortageId);
+    await noAnswer(shortageId);
+    expect((await decideNoAnswer(shortageId, 'keep_waiting', {}, pickerCookie)).status).toBe(403);
+    expect((await decideNoAnswer(shortageId, 'keep_waiting', {}, clerkCookie)).status).toBe(403);
   });
 });

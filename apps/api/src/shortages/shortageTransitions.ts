@@ -38,6 +38,20 @@ export async function lockShortage(
   return shortage;
 }
 
+/**
+ * Corta con 409 si el caso no está en el estado que espera la decisión. Hace falta además de la
+ * tabla de transiciones cuando dos decisiones llevan al mismo estado: autorizar la llamada (desde
+ * la evaluación) y seguir esperando (desde un cliente que no contesta) terminan ambas en la llamada.
+ */
+export function assertShortageStatus(shortage: LockedShortage, expected: ShortageStatus): void {
+  if (shortage.status !== expected) {
+    throw new HttpError(
+      409,
+      `El faltante está ${SHORTAGE_STATUS_LABELS[shortage.status]}: esta decisión no le corresponde`,
+    );
+  }
+}
+
 /** Corta la petición con 409 si la tabla de REQUISITOS 7.7 no permite el cambio. */
 export function assertShortageTransition(
   shortage: LockedShortage,

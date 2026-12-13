@@ -152,17 +152,18 @@ Con la autorización, el picker llama al cliente y le informa el faltante (por e
 - **Acepta lo disponible**, **Sustituir** y **Agregar otro producto** conservan las unidades ya encontradas. **Omitir** quita el producto: el picker devuelve al estante lo que recogió.
 - Al **sustituir** o **agregar**, el picker ingresa el código y la cantidad del producto nuevo, que se suma al pedido y se recoge como cualquier otro. Si ese producto ya está en el pedido, la app lo rechaza: cambiar la cantidad de un producto ya pedido queda fuera de esta etapa.
 - Con la respuesta registrada, el faltante se cierra y el producto queda resuelto: ya no se marcan sus unidades ni se reporta otro faltante, y no frena el cierre del pedido.
+- En el avance del pedido, un producto decidido por el cliente cuenta solo las unidades que se conservan; uno omitido no cuenta. Así, un pedido que se puede cerrar se ve completo.
 - Al **cancelar todo el pedido**, los demás faltantes abiertos del pedido se cierran, para que nadie siga buscando productos que ya no se entregan.
 
 **Sustituir o agregar productos sin código de barras.** Cuando el producto nuevo no estaba en el pedido y no tiene código de barras (por ejemplo, pan en bolsa), el picker no tiene su código a mano. La app ofrece un **buscador del catálogo por nombre** que muestra el código del producto (etapa 3; mientras tanto, el picker ingresa el código).
 
 ### 7.5 Cliente que no contesta
 
-- Se intenta llamar hasta **3 veces**, y cada intento queda registrado.
+- Se intenta llamar hasta **3 veces**, y cada intento queda registrado. Los registra el picker que tiene el pedido en armado, desde el mismo diálogo de la llamada.
 - Si el cliente no contesta, **no se sustituye nada**: sustituir requiere siempre la autorización del cliente.
-- Tampoco se omite automáticamente al acabarse el tiempo. El caso vuelve al experto, que decide:
-  - **Autorizar omitir** el producto, o
-  - **Seguir esperando**, incluso si el pedido ya pasó su hora límite.
+- Tampoco se omite automáticamente al acabarse el tiempo. Al tercer intento sin respuesta, el caso vuelve al experto, que ve las horas de las llamadas y decide:
+  - **Autorizar omitir** el producto: se quita del pedido como si lo omitiera el cliente (el picker devuelve al estante lo que recogió y no cuenta en el avance), pero el historial registra que lo decidió el experto. O bien
+  - **Seguir esperando**, incluso si el pedido ya pasó su hora límite: el caso vuelve a la llamada y el picker tiene otros 3 intentos. Si el cliente devuelve la llamada, el picker registra su respuesta como en la sección 7.4.
 
 ### 7.6 Cierre del caso
 
@@ -170,14 +171,16 @@ Al resolverse, el caso genera **automáticamente el comentario del pedido** (por
 
 ### 7.7 Estados del faltante
 
-| Estado                    | Código             | Puede pasar a                            | Quién hace el cambio |
-| ------------------------- | ------------------ | ---------------------------------------- | -------------------- |
-| Buscando en almacén       | `warehouse_search` | Encontrado o En evaluación del experto   | Almacenero           |
-| Encontrado                | `found`            | — (caso cerrado)                         | —                    |
-| En evaluación del experto | `expert_review`    | Buscando en almacén o Llamada autorizada | Experto              |
-| Llamada autorizada        | `customer_call`    | Decidido por el cliente                  | Picker               |
-| Decidido por el cliente   | `customer_decided` | — (caso cerrado)                         | —                    |
-| Cerrado por cancelación   | `order_cancelled`  | — (caso cerrado)                         | —                    |
+| Estado                    | Código             | Puede pasar a                                       | Quién hace el cambio |
+| ------------------------- | ------------------ | --------------------------------------------------- | -------------------- |
+| Buscando en almacén       | `warehouse_search` | Encontrado o En evaluación del experto              | Almacenero           |
+| Encontrado                | `found`            | — (caso cerrado)                                    | —                    |
+| En evaluación del experto | `expert_review`    | Buscando en almacén o Llamada autorizada            | Experto              |
+| Llamada autorizada        | `customer_call`    | Decidido por el cliente o Sin respuesta del cliente | Picker               |
+| Sin respuesta del cliente | `no_answer`        | Omitido por el experto o Llamada autorizada         | Experto              |
+| Decidido por el cliente   | `customer_decided` | — (caso cerrado)                                    | —                    |
+| Omitido por el experto    | `expert_omitted`   | — (caso cerrado)                                    | —                    |
+| Cerrado por cancelación   | `order_cancelled`  | — (caso cerrado)                                    | —                    |
 
 El faltante nace en **Buscando en almacén** cuando el picker lo reporta. Si después el picker encuentra las unidades por su cuenta y completa el producto, el caso abierto pasa solo a **Encontrado**. Si el cliente cancela el pedido por un faltante, los demás casos abiertos del pedido pasan a **Cerrado por cancelación**. Un pedido no se cierra con faltantes abiertos. Cada cambio queda en el historial del caso con usuario y hora.
 

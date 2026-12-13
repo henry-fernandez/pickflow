@@ -4,20 +4,32 @@ import type { PickerOrder, PickerOrderItem } from '@pickflow/shared';
 export type UnitCount = { picked: number; total: number };
 
 /**
+ * Ya se decidió qué hacer con el faltante del producto: decidió el cliente (REQUISITOS 7.4) o el
+ * experto autorizó omitirlo porque el cliente no contestó (REQUISITOS 7.5).
+ */
+export function isResolvedByDecision(item: PickerOrderItem): boolean {
+  return item.shortage?.status === 'customer_decided' || item.shortage?.status === 'expert_omitted';
+}
+
+/** El producto se omitió, por pedido del cliente o con autorización del experto. */
+function isOmitted(item: PickerOrderItem): boolean {
+  return item.shortage?.status === 'expert_omitted' || item.shortage?.customerResponse === 'omit';
+}
+
+/**
  * Suma las unidades recogidas y pedidas de una lista de productos, igual que la API en el panel del
  * asignador (REQUISITOS 7.4): si el cliente aceptó menos unidades, el producto pide solo las
- * recogidas, y si lo omitió, no cuenta. Así un pedido que se puede cerrar se ve completo.
+ * recogidas, y si se omitió, no cuenta. Así un pedido que se puede cerrar se ve completo.
  */
 export function countUnits(items: PickerOrderItem[]): UnitCount {
   let picked = 0;
   let total = 0;
   for (const item of items) {
-    const isDecided = item.shortage?.status === 'customer_decided';
-    if (isDecided && item.shortage?.customerResponse === 'omit') {
+    if (isOmitted(item)) {
       continue;
     }
     picked += item.pickedQuantity;
-    total += isDecided ? item.pickedQuantity : item.quantity;
+    total += isResolvedByDecision(item) ? item.pickedQuantity : item.quantity;
   }
   return { picked, total };
 }
@@ -28,11 +40,11 @@ export function countOrderUnits(order: PickerOrder): UnitCount {
 }
 
 /**
- * Un producto está resuelto con todas sus unidades recogidas o con la decisión del cliente sobre
- * su faltante: por ejemplo, aceptó las 3 de 5 que había (REQUISITOS 7.4).
+ * Un producto está resuelto con todas sus unidades recogidas o con una decisión sobre su faltante:
+ * por ejemplo, el cliente aceptó las 3 de 5 que había (REQUISITOS 7.4).
  */
 export function isItemResolved(item: PickerOrderItem): boolean {
-  return item.pickedQuantity === item.quantity || item.shortage?.status === 'customer_decided';
+  return item.pickedQuantity === item.quantity || isResolvedByDecision(item);
 }
 
 /**

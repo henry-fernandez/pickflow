@@ -1,5 +1,5 @@
 /* Diálogos de la app: pausar un pedido (REQUISITOS 6.2), reportar un faltante (REQUISITOS 7.1) y
-   registrar la llamada al cliente (REQUISITOS 7.4).
+   registrar la llamada al cliente o que no contesta (REQUISITOS 7.4 y 7.5).
    Se usan en el celular y en la computadora: opciones altas para el pulgar y un ancho máximo para
    la pantalla grande. */
 .dialog {
@@ -75,6 +75,23 @@
   padding: 8px 12px;
   border-left: 3px solid var(--color-warning);
   background: var(--color-background);
+}
+
+.noAnswer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.noAnswer p {
+  margin: 0;
+}
+
+.noAnswer button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .error {

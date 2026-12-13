@@ -6,6 +6,7 @@ import { DIAGNOSES } from './diagnosis.ts';
 import {
   CUSTOMER_RESPONSES,
   EXPERT_DECISIONS,
+  NO_ANSWER_DECISIONS,
   RESPONSES_WITH_NEW_PRODUCT,
   SHORTAGE_REASONS,
 } from './shortages.ts';
@@ -97,20 +98,37 @@ const lastEventIdSchema = z.number().int().positive();
 export const warehouseResponseSchema = z.object({ lastEventId: lastEventIdSchema });
 export type WarehouseResponseInput = z.infer<typeof warehouseResponseSchema>;
 
+// Comentario opcional del experto a su decisión; vacío se guarda como null.
+const expertCommentSchema = z
+  .string()
+  .trim()
+  .max(200, 'El comentario puede tener hasta 200 caracteres')
+  .transform((comment) => (comment === '' ? null : comment))
+  .nullable()
+  .default(null);
+
 export const expertDecisionSchema = z.object({
   decision: z.enum(EXPERT_DECISIONS, 'Elige una decisión'),
   lastEventId: lastEventIdSchema,
   // El diagnóstico que el experto tenía delante: se guarda en el historial para saber si lo siguió.
   shownDiagnosis: z.enum(DIAGNOSES),
-  comment: z
-    .string()
-    .trim()
-    .max(200, 'El comentario puede tener hasta 200 caracteres')
-    .transform((comment) => (comment === '' ? null : comment))
-    .nullable()
-    .default(null),
+  comment: expertCommentSchema,
 });
 export type ExpertDecisionInput = z.infer<typeof expertDecisionSchema>;
+
+// Un intento de llamada sin respuesta (REQUISITOS 7.5). Con la ronda del caso, un doble toque o una
+// pestaña vieja no suma un intento de más.
+export const noAnswerSchema = z.object({ lastEventId: lastEventIdSchema });
+export type NoAnswerInput = z.infer<typeof noAnswerSchema>;
+
+// Decisión del experto cuando el cliente no contesta (REQUISITOS 7.5). Sin diagnóstico: aquí ya no
+// se busca el producto, se decide si omitirlo o seguir esperando al cliente.
+export const noAnswerDecisionSchema = z.object({
+  decision: z.enum(NO_ANSWER_DECISIONS, 'Elige una decisión'),
+  lastEventId: lastEventIdSchema,
+  comment: expertCommentSchema,
+});
+export type NoAnswerDecisionInput = z.infer<typeof noAnswerDecisionSchema>;
 
 /** Cantidad máxima de un producto nuevo que el cliente pide en la llamada. */
 export const NEW_PRODUCT_MAX_QUANTITY = 99;
@@ -136,7 +154,7 @@ export const customerResponseSchema = z
     // Las unidades recogidas que el picker le informó al cliente. Marcar unidades no cambia la
     // ronda del caso, así que la API compara esta cantidad con la guardada: el cliente decidió
     // sobre lo que oyó, no sobre una cantidad que cambió después en otra pestaña.
-    shownPickedQuantity: z.number().int().min(0),
+    shownPickedQuantity: z.number('Indica las unidades que informaste al cliente').int().min(0),
     newProduct: newProductSchema.nullable().default(null),
   })
   .refine(

@@ -131,3 +131,9 @@
   gap: 12px;
   margin-top: 16px;
 }
+
+/* Horas de las llamadas sin respuesta de un cliente que no contesta (REQUISITOS 7.5). */
+.attempts {
+  margin: 12px 0 4px;
+  font-weight: 600;
+}

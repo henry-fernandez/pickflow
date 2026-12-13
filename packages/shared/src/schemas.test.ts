@@ -3,6 +3,7 @@ import {
   customerResponseSchema,
   idParamSchema,
   loginSchema,
+  noAnswerDecisionSchema,
   PAUSE_COMMENT_MAX_LENGTH,
   pauseOrderSchema,
   expertDecisionSchema,
@@ -189,5 +190,24 @@ describe('customerResponseSchema', () => {
       };
       expect(customerResponseSchema.safeParse(input).success).toBe(false);
     }
+  });
+});
+
+describe('noAnswerDecisionSchema', () => {
+  it('acepta omitir o seguir esperando, con comentario opcional', () => {
+    expect(noAnswerDecisionSchema.parse({ decision: 'keep_waiting', lastEventId: 3 })).toEqual({
+      decision: 'keep_waiting',
+      lastEventId: 3,
+      comment: null,
+    });
+    expect(
+      noAnswerDecisionSchema.parse({ decision: 'authorize_omit', lastEventId: 3, comment: ' Ok ' })
+        .comment,
+    ).toBe('Ok');
+  });
+
+  it('rechaza las decisiones de la evaluación del experto', () => {
+    const input = { decision: 'authorize_call', lastEventId: 3 };
+    expect(noAnswerDecisionSchema.safeParse(input).success).toBe(false);
   });
 });

@@ -41,9 +41,9 @@ export function ProductCodeForm({
       setProblem(`Ya tienes todas las unidades de ${item.productName}`);
       return;
     }
-    // Igual que en su fila: sobre un producto decidido por el cliente no se marcan más unidades.
+    // Igual que en su fila: sobre un producto ya decidido no se marcan más unidades.
     if (isItemResolved(item)) {
-      setProblem(`El cliente ya decidió sobre ${item.productName}`);
+      setProblem(`Ya se decidió qué hacer con ${item.productName}`);
       return;
     }
     if (savingItemIds.has(item.id)) {
