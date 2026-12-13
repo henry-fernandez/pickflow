@@ -56,14 +56,14 @@ export function NoAnswerCard({ shortage, now, isBusy, onDecide }: NoAnswerCardPr
       </p>
 
       <label className={styles.commentLabel} htmlFor={commentId}>
-        Comentario (opcional)
+        Comentario para el historial (opcional)
       </label>
       <input
         id={commentId}
         className={styles.commentInput}
         type="text"
         maxLength={200}
-        placeholder="Por ejemplo: vuelve a llamar en 10 minutos"
+        placeholder="Por ejemplo: pedido de cliente frecuente, esperar su respuesta"
         value={comment}
         onChange={(event) => setComment(event.target.value)}
       />

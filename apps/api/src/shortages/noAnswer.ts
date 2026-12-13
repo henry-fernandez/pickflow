@@ -10,6 +10,7 @@ import {
 import type pg from 'pg';
 import { withTransaction } from '../db/transaction.ts';
 import { HttpError } from '../httpErrors.ts';
+import { lockOrder } from '../orders/orderTransitions.ts';
 import { lockPickerOrder } from '../orders/picking.ts';
 import {
   assertCurrentRound,
@@ -78,6 +79,10 @@ export async function decideNoAnswer(
   input: NoAnswerDecisionInput,
 ): Promise<number[]> {
   return withTransaction(pool, async (client) => {
+    // Omitir cambia el producto del pedido: se bloquea primero el pedido, como al marcar unidades.
+    // Así, si el picker completa el producto a la vez, una acción espera a la otra y la segunda ve
+    // el resultado de la primera: no queda un producto completo y a la vez omitido.
+    await lockOrder(client, await findShortageOrderId(client, shortageId));
     const shortage = await lockShortage(client, shortageId);
     assertShortageStatus(shortage, 'no_answer');
     const nextStatus = NO_ANSWER_DECISION_STATUSES[input.decision];
@@ -98,4 +103,17 @@ export async function decideNoAnswer(
     });
     return findPickersToNotify(client, shortage);
   });
+}
+
+/** Pedido del faltante. No cambia nunca, así que se puede leer antes de bloquear nada. */
+async function findShortageOrderId(client: pg.PoolClient, shortageId: number): Promise<number> {
+  const result = await client.query<{ orderId: number }>(
+    'SELECT order_id AS "orderId" FROM shortages WHERE id = $1',
+    [shortageId],
+  );
+  const shortage = result.rows[0];
+  if (!shortage) {
+    throw new HttpError(404, 'El faltante no existe');
+  }
+  return shortage.orderId;
 }

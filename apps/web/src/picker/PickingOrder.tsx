@@ -49,14 +49,22 @@ export function PickingOrder({
 }: PickingOrderProps) {
   const [isPauseDialogOpen, setIsPauseDialogOpen] = useState(false);
   const [shortageItem, setShortageItem] = useState<PickerOrderItem | null>(null);
-  // El diálogo se abre para un faltante, no para el producto: si ese caso ya no espera la llamada
-  // (por ejemplo, otra pestaña la registró), el diálogo se cierra solo, y un caso posterior del
-  // mismo producto no lo vuelve a abrir sin que el picker lo pida.
-  const [callShortageId, setCallShortageId] = useState<number | null>(null);
+  // El diálogo se abre para un faltante en el punto de su historial que el picker veía. Si el caso
+  // avanza mientras tanto (otra pestaña registró un intento, o el experto decidió seguir esperando y
+  // empezó una ronda nueva), el diálogo se cierra solo: lo elegido era para otra ronda. Tampoco se
+  // vuelve a abrir solo para un caso posterior del mismo producto.
+  const [callCase, setCallCase] = useState<{ shortageId: number; lastEventId: number } | null>(
+    null,
+  );
   const callItem = order.sections
     .flatMap((section) => section.items)
     .find(
-      (item) => item.shortage?.id === callShortageId && item.shortage.status === 'customer_call',
+      (item) =>
+        callCase !== null &&
+        item.shortage !== null &&
+        item.shortage.id === callCase.shortageId &&
+        item.shortage.lastEventId === callCase.lastEventId &&
+        item.shortage.status === 'customer_call',
     );
   // No cuentan los productos sobre los que el cliente ya decidió (REQUISITOS 7.4).
   const missingUnits = countPendingUnits(order);
@@ -87,7 +95,13 @@ export function PickingOrder({
                   isDisabled={isBusy || savingItemIds.has(item.id)}
                   onChangeQuantity={onChangeQuantity}
                   onReportShortage={setShortageItem}
-                  onRecordCall={() => setCallShortageId(item.shortage?.id ?? null)}
+                  onRecordCall={() =>
+                    setCallCase(
+                      item.shortage
+                        ? { shortageId: item.shortage.id, lastEventId: item.shortage.lastEventId }
+                        : null,
+                    )
+                  }
                 />
               ))}
             </ul>
@@ -138,13 +152,13 @@ export function PickingOrder({
         <CustomerCallDialog
           order={order}
           item={callItem}
-          onCancel={() => setCallShortageId(null)}
+          onCancel={() => setCallCase(null)}
           onRecord={async (response, newProduct, shownPickedQuantity) => {
             // El diálogo sigue abierto hasta que la respuesta se guarda: si la API la rechaza (por
             // ejemplo, un código mal escrito), el picker corrige el dato sin volver a empezar.
             const error = await onRecordCall(callItem, response, newProduct, shownPickedQuantity);
             if (error === null) {
-              setCallShortageId(null);
+              setCallCase(null);
             }
             return error;
           }}
@@ -152,7 +166,7 @@ export function PickingOrder({
             // Con el intento guardado, el picker vuelve a la lista: llamará otra vez más tarde.
             const error = await onNoAnswer(callItem);
             if (error === null) {
-              setCallShortageId(null);
+              setCallCase(null);
             }
             return error;
           }}
